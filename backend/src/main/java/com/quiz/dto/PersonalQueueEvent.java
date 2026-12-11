@@ -14,6 +14,7 @@ public record PersonalQueueEvent(
         int pointsAwarded,
         int totalScore,
         Integer rank,
+        Integer streak,
         int totalPlayers,
         long serverNow
 ) {
@@ -39,6 +40,7 @@ public record PersonalQueueEvent(
                 0,
                 totalScore,
                 null,
+                null,
                 totalPlayers,
                 serverNow
         );
@@ -53,6 +55,7 @@ public record PersonalQueueEvent(
             int pointsAwarded,
             int totalScore,
             int rank,
+            int streak,
             int totalPlayers,
             long serverNow
     ) {
@@ -68,6 +71,7 @@ public record PersonalQueueEvent(
                 pointsAwarded,
                 totalScore,
                 rank,
+                streak,
                 totalPlayers,
                 serverNow
         );
@@ -77,6 +81,7 @@ public record PersonalQueueEvent(
             String gameId,
             int totalScore,
             int rank,
+            int streak,
             int totalPlayers,
             long serverNow
     ) {
@@ -92,6 +97,7 @@ public record PersonalQueueEvent(
                 0,
                 totalScore,
                 rank,
+                streak,
                 totalPlayers,
                 serverNow
         );

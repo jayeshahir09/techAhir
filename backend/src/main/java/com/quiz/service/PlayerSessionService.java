@@ -134,6 +134,7 @@ public class PlayerSessionService {
                     state,
                     playerCount,
                     answeredCount,
+                    recentPlayerNames(game),
                     now
             );
             messagingTemplate.convertAndSend("/topic/game/" + game.getId() + "/lobby", lobbyUpdate);
@@ -214,6 +215,7 @@ public class PlayerSessionService {
 
         QuestionPublicView currentQuestion = null;
         Integer correctIndex = null;
+        List<Integer> optionCounts = null;
         boolean alreadyAnswered = false;
         PlayerAnswerSummaryDto myAnswer = null;
 
@@ -231,6 +233,7 @@ public class PlayerSessionService {
             );
             if (state == GameState.QUESTION_CLOSED) {
                 correctIndex = question.correctIndex();
+                optionCounts = game.getLastRoundOptionCounts();
             }
             if (player != null) {
                 AnswerRecord answer = player.getAnswerForQuestion(question.id());
@@ -252,6 +255,8 @@ public class PlayerSessionService {
 
         Integer visibleScore = null;
         Integer myRank = null;
+        Integer myStreak = null;
+        Integer myBestStreak = null;
         String playerId = null;
         String nickname = null;
 
@@ -267,6 +272,8 @@ public class PlayerSessionService {
             }
             visibleScore = score;
             myRank = scoreboardService.getRank(game.getId(), playerId);
+            myStreak = player.getCurrentStreak();
+            myBestStreak = player.getBestStreak();
         }
 
         return new GameStateSnapshot(
@@ -280,15 +287,27 @@ public class PlayerSessionService {
                 game.getCurrentQuestionAnsweredCount().get(),
                 currentQuestion,
                 correctIndex,
+                optionCounts,
                 topLeaderboard,
+                recentPlayerNames(game),
                 playerId,
                 nickname,
                 visibleScore,
                 myRank,
+                myStreak,
+                myBestStreak,
                 alreadyAnswered,
                 myAnswer,
                 now
         );
+    }
+
+    public List<String> recentPlayerNames(Game game) {
+        return game.getPlayersById().values().stream()
+                .sorted((a, b) -> Long.compare(b.getJoinedAtMs(), a.getJoinedAtMs()))
+                .limit(25)
+                .map(Player::getNickname)
+                .toList();
     }
 
     public void cleanupRateLimiters(java.util.Collection<String> playerIds) {

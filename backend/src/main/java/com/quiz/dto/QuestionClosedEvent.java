@@ -1,5 +1,7 @@
 package com.quiz.dto;
 
+import java.util.List;
+
 public record QuestionClosedEvent(
         String type,
         String gameId,
@@ -10,6 +12,7 @@ public record QuestionClosedEvent(
         boolean hasNextQuestion,
         int answeredCount,
         int playerCount,
+        List<Integer> optionCounts,
         long serverNow
 ) {
     public static QuestionClosedEvent of(
@@ -21,6 +24,7 @@ public record QuestionClosedEvent(
             boolean hasNextQuestion,
             int answeredCount,
             int playerCount,
+            List<Integer> optionCounts,
             long serverNow
     ) {
         return new QuestionClosedEvent(
@@ -33,6 +37,7 @@ public record QuestionClosedEvent(
                 hasNextQuestion,
                 answeredCount,
                 playerCount,
+                optionCounts,
                 serverNow
         );
     }

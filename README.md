@@ -47,7 +47,7 @@ Default local credentials in `.env`: `DB_URL=jdbc:postgresql://localhost:5432/qu
 ### 2. Backend (Port `8080`)
 ```bash
 cd backend
-mvn test             # Run all 17 JUnit 5 unit, validation, concurrency & JPA tests (isolated H2)
+mvn test             # Run all 19 JUnit 5 unit, validation, concurrency & JPA tests (isolated H2)
 mvn spring-boot:run  # Start Spring Boot API + STOMP WebSocket server (connects to PostgreSQL)
 ```
 
@@ -108,6 +108,7 @@ flowchart LR
 | --- | --- | --- |
 | `POST /api/games` | Create a quiz show | `{ title, questions: [{ text, options[4], correctIndex, timeLimitSeconds }] }` -> returns `gameId`, `joinCode`, `hostSecret` |
 | `POST /api/games/{id}/start` | `WAITING -> QUESTION_OPEN` | Optional `X-Host-Secret` header; opens Q1 and broadcasts question |
+| `POST /api/games/{id}/close` | `QUESTION_OPEN -> QUESTION_CLOSED` | Optional `X-Host-Secret` header; closes active question early and reveals breakdown |
 | `POST /api/games/{id}/next` | `QUESTION_CLOSED -> QUESTION_OPEN \| FINISHED` | Optional `X-Host-Secret` header; advances round or finishes game |
 | `POST /api/games/{id}/end` | `* -> FINISHED` | Cancels active timer, cleans rate-limiters, and broadcasts final standings |
 | `GET /api/games/{id}/state` | Fetch current snapshot (falls back to PostgreSQL for finished games) | Optional `?playerId=...` |

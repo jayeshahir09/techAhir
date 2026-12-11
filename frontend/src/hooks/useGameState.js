@@ -75,7 +75,8 @@ export function useGameState({ gameId, role, session }) {
           ...prev,
           state: event.state,
           playerCount: event.playerCount,
-          answeredCount: event.answeredCount
+          answeredCount: event.answeredCount,
+          recentPlayers: event.recentPlayers?.length ? event.recentPlayers : prev.recentPlayers
         } : prev);
       },
       [`/topic/game/${gameId}/question`]: (event) => {
@@ -89,6 +90,7 @@ export function useGameState({ gameId, role, session }) {
           totalQuestions: event.totalQuestions,
           answeredCount: 0,
           correctIndex: null,
+          optionCounts: null,
           alreadyAnswered: false,
           myAnswer: null,
           currentQuestion: {
@@ -109,6 +111,7 @@ export function useGameState({ gameId, role, session }) {
           ...prev,
           state: 'QUESTION_CLOSED',
           correctIndex: event.correctIndex,
+          optionCounts: event.optionCounts || null,
           answeredCount: event.answeredCount,
           playerCount: event.playerCount
         } : prev);
@@ -147,6 +150,8 @@ export function useGameState({ gameId, role, session }) {
             ...prev,
             myScore: event.totalScore,
             myRank: event.rank,
+            myStreak: event.streak ?? prev.myStreak,
+            myBestStreak: Math.max(prev.myBestStreak || 0, event.streak || 0),
             playerCount: event.totalPlayers,
             myAnswer: event.selectedOption != null ? {
               questionId: event.questionId,
@@ -161,6 +166,7 @@ export function useGameState({ gameId, role, session }) {
             state: 'FINISHED',
             myScore: event.totalScore,
             myRank: event.rank,
+            myBestStreak: event.streak ?? prev.myBestStreak,
             playerCount: event.totalPlayers
           } : prev);
         }

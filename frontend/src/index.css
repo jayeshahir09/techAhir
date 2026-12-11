@@ -741,6 +741,35 @@ a:focus-visible {
   padding: 4px 0;
 }
 
+.preset-select {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.roster-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.streak-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
 /* Host Control Room */
 .host-hero {
   display: flex;
@@ -1010,6 +1039,8 @@ a:focus-visible {
 }
 
 .option-button {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1028,6 +1059,31 @@ a:focus-visible {
   transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
 }
 
+.option-vote-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+  transition: width 0.35s ease;
+}
+
+.vote-bar-correct {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.option-vote-pill {
+  position: relative;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: rgba(9, 12, 18, 0.72);
+  border: 1px solid var(--border);
+  padding: 3px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
 .option-button:hover:not(:disabled) {
   border-color: rgba(129, 140, 248, 0.75);
   background: var(--surface-3);
@@ -1043,6 +1099,7 @@ a:focus-visible {
 }
 
 .option-badge {
+  position: relative;
   width: 30px;
   height: 30px;
   flex-shrink: 0;
@@ -1061,11 +1118,13 @@ a:focus-visible {
 .option-color-3 .option-badge { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.35); }
 
 .option-text {
+  position: relative;
   flex: 1;
   word-break: break-word;
 }
 
 .option-keyhint {
+  position: relative;
   display: none;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.7rem;
@@ -1083,6 +1142,7 @@ a:focus-visible {
 }
 
 .option-tag {
+  position: relative;
   font-size: 0.75rem;
   font-weight: 700;
   padding: 3px 8px;

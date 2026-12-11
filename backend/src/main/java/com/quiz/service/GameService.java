@@ -164,6 +164,23 @@ public class GameService {
         return sessionService.buildSnapshot(game, null);
     }
 
+    public GameStateSnapshot closeQuestionNow(String gameId, String hostSecret) {
+        Game game = findGameOrThrow(gameId);
+        verifyHostSecret(game, hostSecret);
+
+        int questionIndexToClose;
+        synchronized (game.getStateLock()) {
+            if (game.getState() != GameState.QUESTION_OPEN) {
+                throw new IllegalGameStateException("No open question to close (current: " + game.getState() + ")");
+            }
+            questionIndexToClose = game.getCurrentQuestionIndex();
+            timerService.cancelPendingClose(game);
+        }
+
+        closeQuestionIfOpen(gameId, questionIndexToClose);
+        return sessionService.buildSnapshot(game, null);
+    }
+
     public GameStateSnapshot nextQuestion(String gameId, String hostSecret) {
         Game game = findGameOrThrow(gameId);
         verifyHostSecret(game, hostSecret);
@@ -270,6 +287,18 @@ public class GameService {
         Question question = closedWindow.question();
         LeaderboardSnapshot lbSnapshot = scoreboardService.snapshot(game.getId(), properties.getLeaderboardTopN());
 
+        int[] counts = new int[4];
+        for (Player player : game.getPlayersById().values()) {
+            AnswerRecord answer = player.getAnswerForQuestion(question.id());
+            if (answer != null && answer.selectedOption() >= 0 && answer.selectedOption() < 4) {
+                counts[answer.selectedOption()]++;
+            } else if (answer == null) {
+                player.resetStreak();
+            }
+        }
+        List<Integer> optionCounts = List.of(counts[0], counts[1], counts[2], counts[3]);
+        game.setLastRoundOptionCounts(optionCounts);
+
         QuestionClosedEvent closedEvent = QuestionClosedEvent.of(
                 game.getId(),
                 question.id(),
@@ -279,6 +308,7 @@ public class GameService {
                 hasNext,
                 answeredCount,
                 playerCount,
+                optionCounts,
                 now
         );
         messagingTemplate.convertAndSend("/topic/game/" + game.getId() + "/closed", closedEvent);
@@ -308,6 +338,7 @@ public class GameService {
                     pointsAwarded,
                     player.getScore(),
                     rank,
+                    player.getCurrentStreak(),
                     lbSnapshot.totalPlayers(),
                     now
             );
@@ -462,6 +493,7 @@ public class GameService {
                     game.getState(),
                     playerCount,
                     answeredCount,
+                    List.of(),
                     receivedAtMs
             );
             messagingTemplate.convertAndSend("/topic/game/" + game.getId() + "/lobby", progressEvent);
@@ -478,6 +510,7 @@ public class GameService {
 
         game.setCurrentQuestionIndex(questionIndex);
         game.getCurrentQuestionAnsweredCount().set(0);
+        game.setLastRoundOptionCounts(null);
         game.setActiveWindow(new Game.ActiveQuestionWindow(
                 question,
                 questionIndex,
@@ -508,7 +541,7 @@ public class GameService {
         messagingTemplate.convertAndSend("/topic/game/" + game.getId() + "/question", event);
         messagingTemplate.convertAndSend(
                 "/topic/game/" + game.getId() + "/lobby",
-                LobbyUpdateEvent.of(game.getId(), GameState.QUESTION_OPEN, game.getPlayersById().size(), 0, event.serverNow())
+                LobbyUpdateEvent.of(game.getId(), GameState.QUESTION_OPEN, game.getPlayersById().size(), 0, List.of(), event.serverNow())
         );
     }
 
@@ -526,7 +559,7 @@ public class GameService {
         messagingTemplate.convertAndSend("/topic/game/" + game.getId() + "/leaderboard", lbEvent);
         messagingTemplate.convertAndSend(
                 "/topic/game/" + game.getId() + "/lobby",
-                LobbyUpdateEvent.of(game.getId(), GameState.FINISHED, lbSnapshot.totalPlayers(), game.getCurrentQuestionAnsweredCount().get(), now)
+                LobbyUpdateEvent.of(game.getId(), GameState.FINISHED, lbSnapshot.totalPlayers(), game.getCurrentQuestionAnsweredCount().get(), List.of(), now)
         );
 
         for (Player player : game.getPlayersById().values()) {
@@ -534,7 +567,7 @@ public class GameService {
             messagingTemplate.convertAndSendToUser(
                     player.getId(),
                     "/queue/me",
-                    PersonalQueueEvent.finalSummary(game.getId(), player.getScore(), rank, lbSnapshot.totalPlayers(), now)
+                    PersonalQueueEvent.finalSummary(game.getId(), player.getScore(), rank, player.getBestStreak(), lbSnapshot.totalPlayers(), now)
             );
         }
 

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { quizApi } from '../api/client';
 import { Leaderboard } from '../components/Leaderboard';
 import { Navbar } from '../components/Navbar';
 import { QuestionCard } from '../components/QuestionCard';
 import { useGameState } from '../hooks/useGameState';
+import { playCue } from '../utils/sound';
 import { Results } from './Results';
 
 export function HostDashboard() {
@@ -12,6 +13,8 @@ export function HostDashboard() {
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState('');
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const prevStateRef = useRef(null);
 
   const hostSecret = useMemo(() => {
     try {
@@ -30,6 +33,18 @@ export function HostDashboard() {
     connectionStatus,
     getRemainingMs
   } = useGameState({ gameId, role: 'host' });
+
+  useEffect(() => {
+    if (!snapshot?.state) return;
+    if (prevStateRef.current !== snapshot.state) {
+      if (snapshot.state === 'QUESTION_OPEN') {
+        playCue('open', soundEnabled);
+      } else if (snapshot.state === 'QUESTION_CLOSED') {
+        playCue('correct', soundEnabled);
+      }
+      prevStateRef.current = snapshot.state;
+    }
+  }, [snapshot?.state, soundEnabled]);
 
   const runHostAction = async (fn) => {
     setActionError('');
@@ -106,6 +121,7 @@ export function HostDashboard() {
   const answerPct = snapshot.playerCount > 0
     ? Math.min(100, Math.round((snapshot.answeredCount / snapshot.playerCount) * 100))
     : 0;
+  const allAnswered = snapshot.playerCount > 0 && snapshot.answeredCount >= snapshot.playerCount;
   const hasMoreQuestions = snapshot.currentQuestionIndex + 1 < snapshot.totalQuestions;
 
   return (
@@ -117,11 +133,19 @@ export function HostDashboard() {
             <span className="page-eyebrow">HOST CONTROL ROOM</span>
             <h1 className="page-title">{snapshot.title}</h1>
           </div>
-          <span className="meta-chip hide-mobile">Shortcut: Space to Start / Advance</span>
+          <div className="row-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${soundEnabled ? 'btn-secondary' : 'btn-ghost'}`}
+              onClick={() => setSoundEnabled((prev) => !prev)}
+            >
+              {soundEnabled ? 'Sound: On' : 'Sound: Off'}
+            </button>
+            <span className="meta-chip hide-mobile">Space: Start / Advance</span>
+          </div>
         </div>
 
         <div className="host-workspace-grid">
-          {/* Primary Stage Column */}
           <div className="host-stage-col">
             <section className="card host-hero">
               <div className="host-top-grid">
@@ -173,7 +197,9 @@ export function HostDashboard() {
               {(snapshot.state === 'QUESTION_OPEN' || snapshot.state === 'QUESTION_CLOSED') && (
                 <div className="answered-progress-wrap">
                   <div className="countdown-header">
-                    <span className="muted-text">Answer Participation</span>
+                    <span className="muted-text">
+                      Answer Participation {allAnswered && snapshot.state === 'QUESTION_OPEN' ? '— All players answered!' : ''}
+                    </span>
                     <span className="countdown-value">{answerPct}%</span>
                   </div>
                   <div className="countdown-track">
@@ -196,6 +222,17 @@ export function HostDashboard() {
                   </button>
                 )}
 
+                {snapshot.state === 'QUESTION_OPEN' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-lg"
+                    disabled={busy}
+                    onClick={() => runHostAction(() => quizApi.closeQuestion(gameId, hostSecret))}
+                  >
+                    {busy ? 'Closing...' : (allAnswered ? 'All Answered — Close Round Now' : 'Close Question Early')}
+                  </button>
+                )}
+
                 {snapshot.state === 'QUESTION_CLOSED' && (
                   <button
                     type="button"
@@ -209,12 +246,6 @@ export function HostDashboard() {
                         ? `Send Next Question (Q${snapshot.currentQuestionIndex + 2})`
                         : 'Show Final Podium'}
                   </button>
-                )}
-
-                {snapshot.state === 'QUESTION_OPEN' && (
-                  <div className="status-banner banner-ok" style={{ flex: 1 }}>
-                    Question is live on all player screens — closes automatically at 0.0s.
-                  </div>
                 )}
 
                 <button
@@ -252,13 +283,13 @@ export function HostDashboard() {
                 isClosed={snapshot.state === 'QUESTION_CLOSED'}
                 selectedOption={null}
                 correctIndex={snapshot.correctIndex}
+                optionCounts={snapshot.optionCounts}
                 disabled
                 getRemainingMs={getRemainingMs}
               />
             )}
           </div>
 
-          {/* Live Telemetry & Leaderboard Sidebar */}
           <aside className="host-sidebar-col">
             <section className="card">
               <div className="card-header-row">
@@ -281,6 +312,27 @@ export function HostDashboard() {
                   );
                 })}
               </div>
+            </section>
+
+            <section className="card">
+              <div className="card-header-row">
+                <h3>Lobby Roster</h3>
+                <span className="muted-text">{snapshot.playerCount} joined</span>
+              </div>
+              {snapshot.recentPlayers?.length ? (
+                <div className="roster-chips">
+                  {snapshot.recentPlayers.map((name, i) => (
+                    <span key={i} className="meta-chip">{name}</span>
+                  ))}
+                  {snapshot.playerCount > snapshot.recentPlayers.length && (
+                    <span className="meta-chip">
+                      +{snapshot.playerCount - snapshot.recentPlayers.length} more
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="muted-text">Waiting for players to enter code {snapshot.joinCode}...</p>
+              )}
             </section>
 
             <Leaderboard

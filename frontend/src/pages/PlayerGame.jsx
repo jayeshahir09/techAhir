@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Leaderboard } from '../components/Leaderboard';
 import { Navbar } from '../components/Navbar';
 import { QuestionCard } from '../components/QuestionCard';
 import { useGameState } from '../hooks/useGameState';
+import { playCue } from '../utils/sound';
 import { Results } from './Results';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -14,6 +15,8 @@ export function PlayerGame() {
   const [localSelection, setLocalSelection] = useState(null);
   const [uiNotice, setUiNotice] = useState('');
   const [clockExpired, setClockExpired] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const prevQuestionIdRef = useRef(null);
 
   const session = useMemo(() => {
     try {
@@ -51,6 +54,19 @@ export function PlayerGame() {
       navigate('/', { replace: true, state: { error: friendly } });
     }
   }, [errorCode, error, gameId, navigate]);
+
+  useEffect(() => {
+    if (isOpen && questionId && prevQuestionIdRef.current !== questionId) {
+      prevQuestionIdRef.current = questionId;
+      playCue('open', soundEnabled);
+    }
+  }, [isOpen, questionId, soundEnabled]);
+
+  useEffect(() => {
+    if (personalResult) {
+      playCue(personalResult.correct ? 'correct' : 'wrong', soundEnabled);
+    }
+  }, [personalResult, soundEnabled]);
 
   useEffect(() => {
     if (snapshot?.alreadyAnswered && snapshot?.myAnswer) {
@@ -158,8 +174,11 @@ export function PlayerGame() {
     pointsAwarded: snapshot.myAnswer.pointsAwarded,
     totalScore: snapshot.myScore,
     rank: snapshot.myRank,
+    streak: snapshot.myStreak,
     totalPlayers: snapshot.playerCount
   } : null);
+
+  const activeStreak = roundResult?.streak ?? snapshot.myStreak ?? 0;
 
   return (
     <>
@@ -170,6 +189,13 @@ export function PlayerGame() {
             <span className="page-eyebrow">ROOM {snapshot.joinCode}</span>
             <h1 className="page-title">{snapshot.title}</h1>
           </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${soundEnabled ? 'btn-secondary' : 'btn-ghost'}`}
+            onClick={() => setSoundEnabled((prev) => !prev)}
+          >
+            {soundEnabled ? 'Sound: On' : 'Sound: Off'}
+          </button>
         </div>
 
         <section className="player-status-strip">
@@ -247,13 +273,18 @@ export function PlayerGame() {
                 aria-live="polite"
               >
                 <div className="result-banner-main">
-                  <strong>
-                    {roundResult.correct
-                      ? `Correct! +${roundResult.pointsAwarded} pts`
-                      : lockedSelection != null
-                        ? 'Incorrect (+0 pts)'
-                        : "Time's up — no answer (+0 pts)"}
-                  </strong>
+                  <div className="card-header-row" style={{ marginBottom: 0 }}>
+                    <strong>
+                      {roundResult.correct
+                        ? `Correct! +${roundResult.pointsAwarded} pts`
+                        : lockedSelection != null
+                          ? 'Incorrect (+0 pts)'
+                          : "Time's up — no answer (+0 pts)"}
+                    </strong>
+                    {activeStreak >= 2 && (
+                      <span className="streak-pill">{activeStreak}x Streak</span>
+                    )}
+                  </div>
                   <span className="muted-text">
                     Rank #{roundResult.rank || snapshot.myRank || '-'} of {roundResult.totalPlayers || snapshot.playerCount}
                     {' • '}
@@ -269,6 +300,7 @@ export function PlayerGame() {
               isClosed={isClosed}
               selectedOption={lockedSelection}
               correctIndex={snapshot.correctIndex}
+              optionCounts={snapshot.optionCounts}
               disabled={disableOptions}
               getRemainingMs={getRemainingMs}
               onSelectOption={handleSelectOption}

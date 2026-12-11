@@ -30,6 +30,7 @@ public class Game {
     private volatile int currentQuestionIndex = -1;
     private volatile ActiveQuestionWindow activeWindow;
     private volatile ScheduledFuture<?> pendingCloseFuture;
+    private volatile List<Integer> lastRoundOptionCounts;
 
     private final ConcurrentHashMap<String, Player> playersById = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> playerIdByNicknameLower = new ConcurrentHashMap<>();
@@ -109,6 +110,14 @@ public class Game {
 
     public void setPendingCloseFuture(ScheduledFuture<?> pendingCloseFuture) {
         this.pendingCloseFuture = pendingCloseFuture;
+    }
+
+    public List<Integer> getLastRoundOptionCounts() {
+        return lastRoundOptionCounts;
+    }
+
+    public void setLastRoundOptionCounts(List<Integer> lastRoundOptionCounts) {
+        this.lastRoundOptionCounts = lastRoundOptionCounts;
     }
 
     public ConcurrentHashMap<String, Player> getPlayersById() {

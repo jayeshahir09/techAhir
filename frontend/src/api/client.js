@@ -52,6 +52,13 @@ export const quizApi = {
     });
   },
 
+  closeQuestion(gameId, hostSecret) {
+    return request(`/api/games/${encodeURIComponent(gameId)}/close`, {
+      method: 'POST',
+      headers: hostSecret ? { 'X-Host-Secret': hostSecret } : {}
+    });
+  },
+
   nextQuestion(gameId, hostSecret) {
     return request(`/api/games/${encodeURIComponent(gameId)}/next`, {
       method: 'POST',

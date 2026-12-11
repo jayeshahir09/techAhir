@@ -61,3 +61,59 @@ export const SAMPLE_QUIZ = {
     }
   ]
 };
+
+export const QUIZ_PRESETS = [
+  { id: 'sample', label: 'Tech & World (8 Qs)', quiz: SAMPLE_QUIZ },
+  {
+    id: 'sysdesign',
+    label: 'System Design & Java (5 Qs)',
+    quiz: {
+      title: 'System Design & Java Sprint',
+      questions: [
+        {
+          text: 'Which lock allows multiple concurrent readers but exclusive writers?',
+          options: ['ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore(1)', 'CountDownLatch'],
+          correctIndex: 1,
+          timeLimitSeconds: 10
+        },
+        {
+          text: 'What prevents a 100k-client reconnect storm after a brief outage?',
+          options: ['Fixed 100ms retry', 'Exponential backoff with jitter', 'Disabling TLS', 'Infinite timeout'],
+          correctIndex: 1,
+          timeLimitSeconds: 10
+        },
+        {
+          text: 'Which PostgreSQL isolation level prevents dirty and non-repeatable reads?',
+          options: ['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'NONE'],
+          correctIndex: 2,
+          timeLimitSeconds: 10
+        },
+        {
+          text: 'Why use write-behind async persistence on a 10-second live quiz?',
+          options: [
+            'To skip database schemas',
+            'To keep real-time WebSocket threads free of DB I/O latency',
+            'Because SQL cannot store integers',
+            'To bypass JPA validation'
+          ],
+          correctIndex: 1,
+          timeLimitSeconds: 10
+        },
+        {
+          text: 'Which HTTP status code best represents a duplicate nickname conflict?',
+          options: ['400 Bad Request', '401 Unauthorized', '404 Not Found', '409 Conflict'],
+          correctIndex: 3,
+          timeLimitSeconds: 10
+        }
+      ]
+    }
+  },
+  {
+    id: 'warmup',
+    label: 'Quick Warmup (3 Qs)',
+    quiz: {
+      title: 'Quick 30-Second Warmup',
+      questions: SAMPLE_QUIZ.questions.slice(0, 3)
+    }
+  }
+];

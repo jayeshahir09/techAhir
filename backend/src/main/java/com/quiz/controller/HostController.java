@@ -46,6 +46,14 @@ public class HostController {
         return gameService.startGame(gameId, hostSecret);
     }
 
+    @PostMapping("/{id}/close")
+    public GameStateSnapshot closeQuestionNow(
+            @PathVariable("id") String gameId,
+            @RequestHeader(value = "X-Host-Secret", required = false) String hostSecret
+    ) {
+        return gameService.closeQuestionNow(gameId, hostSecret);
+    }
+
     @PostMapping("/{id}/next")
     public GameStateSnapshot nextQuestion(
             @PathVariable("id") String gameId,

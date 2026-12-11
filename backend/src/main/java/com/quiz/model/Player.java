@@ -13,6 +13,8 @@ public class Player {
     private final long joinedAtMs;
     private final AtomicInteger score = new AtomicInteger(0);
     private final AtomicLong totalResponseMs = new AtomicLong(0);
+    private final AtomicInteger currentStreak = new AtomicInteger(0);
+    private final AtomicInteger bestStreak = new AtomicInteger(0);
     private final ConcurrentHashMap<String, AnswerRecord> answersByQuestion = new ConcurrentHashMap<>();
 
     public Player(String id, String gameId, String nickname, String reconnectToken, long joinedAtMs) {
@@ -51,10 +53,28 @@ public class Player {
         return totalResponseMs.get();
     }
 
+    public int getCurrentStreak() {
+        return currentStreak.get();
+    }
+
+    public int getBestStreak() {
+        return bestStreak.get();
+    }
+
     public int addAnswerOutcome(String questionId, AnswerRecord record) {
         answersByQuestion.put(questionId, record);
         totalResponseMs.addAndGet(record.responseTimeMs());
+        if (record.correct()) {
+            int updated = currentStreak.incrementAndGet();
+            bestStreak.accumulateAndGet(updated, Math::max);
+        } else {
+            currentStreak.set(0);
+        }
         return score.addAndGet(record.pointsAwarded());
+    }
+
+    public void resetStreak() {
+        currentStreak.set(0);
     }
 
     public AnswerRecord getAnswerForQuestion(String questionId) {

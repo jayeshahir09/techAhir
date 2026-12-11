@@ -7,6 +7,7 @@ export function QuestionCard({
   isClosed,
   selectedOption,
   correctIndex,
+  optionCounts = null,
   disabled,
   getRemainingMs,
   onSelectOption
@@ -15,12 +16,19 @@ export function QuestionCard({
     return null;
   }
 
+  const totalVotes = Array.isArray(optionCounts)
+    ? optionCounts.reduce((sum, n) => sum + (Number(n) || 0), 0)
+    : 0;
+
   return (
     <section className="card question-card">
       <div className="question-meta">
         <span className="pill">
           Question {question.questionIndex + 1} of {question.totalQuestions}
         </span>
+        {isClosed && Array.isArray(optionCounts) && (
+          <span className="muted-text">{totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}</span>
+        )}
       </div>
 
       <CountdownTimer
@@ -38,6 +46,7 @@ export function QuestionCard({
           const isCorrect = isClosed && correctIndex === idx;
           const isWrongSelected = isClosed && isSelected && correctIndex !== idx;
           const isDimmed = (disabled && !isSelected && !isCorrect) || (isClosed && !isCorrect && !isSelected);
+          const voteCount = isClosed && Array.isArray(optionCounts) ? (optionCounts[idx] ?? 0) : null;
 
           return (
             <OptionButton
@@ -49,6 +58,8 @@ export function QuestionCard({
               isCorrect={isCorrect}
               isWrongSelected={isWrongSelected}
               isDimmed={isDimmed}
+              voteCount={voteCount}
+              totalVotes={totalVotes}
               onSelect={onSelectOption}
             />
           );

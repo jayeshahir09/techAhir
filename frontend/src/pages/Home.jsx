@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { quizApi } from '../api/client';
 import { Navbar } from '../components/Navbar';
-import { SAMPLE_QUIZ } from '../data/sampleQuiz';
+import { QUIZ_PRESETS, SAMPLE_QUIZ } from '../data/sampleQuiz';
 
 const EMPTY_QUESTION = () => ({
   text: '',
@@ -33,6 +33,7 @@ export function Home() {
 
   const [savedSession, setSavedSession] = useState(null);
   const [recentGames, setRecentGames] = useState([]);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -108,11 +109,54 @@ export function Home() {
     setSavedSession(null);
   };
 
-  const handleLoadSample = () => {
-    setTitle(SAMPLE_QUIZ.title);
-    setQuestions(SAMPLE_QUIZ.questions.map((q) => ({ ...q, options: [...q.options] })));
+  const applyPreset = (quizObj) => {
+    setTitle(quizObj.title);
+    setQuestions(quizObj.questions.map((q) => ({ ...q, options: [...q.options] })));
     setCollapsedMap({});
     setHostError('');
+  };
+
+  const handleLoadSample = () => {
+    applyPreset(SAMPLE_QUIZ);
+  };
+
+  const handleExportJson = () => {
+    const payload = JSON.stringify({ title: title.trim() || 'Live Quiz', questions }, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(title.trim() || 'quiz').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJson = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setHostError('');
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed.title !== 'string' || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+        throw new Error('JSON must have "title" and a non-empty "questions" array.');
+      }
+      const normalized = parsed.questions.slice(0, 50).map((q, idx) => {
+        if (!q.text || !Array.isArray(q.options) || q.options.length !== 4) {
+          throw new Error(`Invalid question at index ${idx + 1} (needs text + 4 options).`);
+        }
+        return {
+          text: String(q.text),
+          options: q.options.map((o) => String(o)),
+          correctIndex: Math.min(3, Math.max(0, Number(q.correctIndex) || 0)),
+          timeLimitSeconds: Math.min(120, Math.max(3, Number(q.timeLimitSeconds) || 10))
+        };
+      });
+      applyPreset({ title: parsed.title, questions: normalized });
+    } catch (err) {
+      setHostError(err.message || 'Failed to import JSON quiz.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const updateQuestion = (qIndex, updater) => {
@@ -299,6 +343,21 @@ export function Home() {
                 </p>
               </div>
               <div className="row-actions">
+                <select
+                  aria-label="Load quiz preset"
+                  className="preset-select"
+                  defaultValue=""
+                  onChange={(e) => {
+                    const preset = QUIZ_PRESETS.find((p) => p.id === e.target.value);
+                    if (preset) applyPreset(preset.quiz);
+                    e.target.value = '';
+                  }}
+                >
+                  <option value="" disabled>Presets...</option>
+                  {QUIZ_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.label}</option>
+                  ))}
+                </select>
                 {questions.length > 1 && (
                   <button
                     type="button"
@@ -308,6 +367,19 @@ export function Home() {
                     {allCollapsed ? 'Expand All' : 'Collapse All'}
                   </button>
                 )}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileInputRef.current?.click()}>
+                  Import JSON
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={handleExportJson}>
+                  Export JSON
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: 'none' }}
+                  onChange={handleImportJson}
+                />
                 <button type="button" className="btn btn-secondary btn-sm" onClick={handleLoadSample}>
                   Load sample quiz (8 questions)
                 </button>
