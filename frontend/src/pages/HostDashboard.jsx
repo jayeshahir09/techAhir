@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { quizApi } from '../api/client';
 import { Leaderboard } from '../components/Leaderboard';
@@ -48,17 +48,37 @@ export function HostDashboard() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(label);
-      setTimeout(() => setCopied(''), 2000);
+      setTimeout(() => setCopied(''), 2200);
     } catch {
       // clipboard fallback omitted
     }
   };
 
+  // Keyboard shortcut: Space to Start or Advance when waiting/closed
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.code !== 'Space' || busy || !snapshot) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
+      if (snapshot.state === 'WAITING') {
+        e.preventDefault();
+        runHostAction(() => quizApi.startGame(gameId, hostSecret));
+      } else if (snapshot.state === 'QUESTION_CLOSED') {
+        e.preventDefault();
+        runHostAction(() => quizApi.nextQuestion(gameId, hostSecret));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   if (loading) {
     return (
       <>
         <Navbar connectionStatus={connectionStatus} />
-        <main className="page-container"><div className="card">Loading host console...</div></main>
+        <main className="page-container page-container-wide">
+          <div className="card">Loading host control room...</div>
+        </main>
       </>
     );
   }
@@ -67,7 +87,7 @@ export function HostDashboard() {
     return (
       <>
         <Navbar connectionStatus={connectionStatus} />
-        <main className="page-container">
+        <main className="page-container page-container-narrow">
           <div className="card">
             <h2>Unable to load game</h2>
             <p className="error-banner" role="alert">{error || 'Game not found'}</p>
@@ -91,128 +111,184 @@ export function HostDashboard() {
   return (
     <>
       <Navbar connectionStatus={connectionStatus} />
-      <main className="page-container">
+      <main className="page-container page-container-wide">
         <div className="top-bar">
           <div>
             <span className="page-eyebrow">HOST CONTROL ROOM</span>
             <h1 className="page-title">{snapshot.title}</h1>
           </div>
+          <span className="meta-chip hide-mobile">Shortcut: Space to Start / Advance</span>
         </div>
 
-        <section className="card host-hero">
-          <div className="host-top-grid">
-            <div className="join-code-box">
-              <span className="stat-label">JOIN CODE</span>
-              <div className="join-code-value">{snapshot.joinCode}</div>
-              <div className="row-actions">
+        <div className="host-workspace-grid">
+          {/* Primary Stage Column */}
+          <div className="host-stage-col">
+            <section className="card host-hero">
+              <div className="host-top-grid">
+                <div className="join-code-box">
+                  <span className="stat-label">JOIN CODE</span>
+                  <div className="join-code-value">{snapshot.joinCode}</div>
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => copyText(snapshot.joinCode, 'code')}
+                    >
+                      {copied === 'code' ? 'Copied Code' : 'Copy Code'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => copyText(shareUrl, 'link')}
+                    >
+                      {copied === 'link' ? 'Copied Link' : 'Invite Link'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="stats-grid">
+                  <div className="stat-box">
+                    <span className="stat-label">Session State</span>
+                    <strong className="stat-value state-pill">{snapshot.state}</strong>
+                  </div>
+                  <div className="stat-box">
+                    <span className="stat-label">Players Joined</span>
+                    <strong className="stat-value">{snapshot.playerCount}</strong>
+                  </div>
+                  <div className="stat-box">
+                    <span className="stat-label">Question</span>
+                    <strong className="stat-value">
+                      {Math.max(0, snapshot.currentQuestionIndex + 1)} / {snapshot.totalQuestions}
+                    </strong>
+                  </div>
+                  <div className="stat-box">
+                    <span className="stat-label">Responses</span>
+                    <strong className="stat-value">
+                      {snapshot.answeredCount} / {snapshot.playerCount}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {(snapshot.state === 'QUESTION_OPEN' || snapshot.state === 'QUESTION_CLOSED') && (
+                <div className="answered-progress-wrap">
+                  <div className="countdown-header">
+                    <span className="muted-text">Answer Participation</span>
+                    <span className="countdown-value">{answerPct}%</span>
+                  </div>
+                  <div className="countdown-track">
+                    <div className="countdown-bar participation-bar" style={{ width: `${answerPct}%` }} />
+                  </div>
+                </div>
+              )}
+
+              {actionError && <p className="error-banner" role="alert">{actionError}</p>}
+
+              <div className="host-controls">
+                {snapshot.state === 'WAITING' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    disabled={busy}
+                    onClick={() => runHostAction(() => quizApi.startGame(gameId, hostSecret))}
+                  >
+                    {busy ? 'Starting...' : 'Start Game (Send Q1)'}
+                  </button>
+                )}
+
+                {snapshot.state === 'QUESTION_CLOSED' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    disabled={busy}
+                    onClick={() => runHostAction(() => quizApi.nextQuestion(gameId, hostSecret))}
+                  >
+                    {busy
+                      ? 'Advancing...'
+                      : hasMoreQuestions
+                        ? `Send Next Question (Q${snapshot.currentQuestionIndex + 2})`
+                        : 'Show Final Podium'}
+                  </button>
+                )}
+
+                {snapshot.state === 'QUESTION_OPEN' && (
+                  <div className="status-banner banner-ok" style={{ flex: 1 }}>
+                    Question is live on all player screens — closes automatically at 0.0s.
+                  </div>
+                )}
+
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => copyText(snapshot.joinCode, 'code')}
+                  className="btn btn-danger"
+                  disabled={busy}
+                  onClick={() => runHostAction(() => quizApi.endGame(gameId, hostSecret))}
                 >
-                  {copied === 'code' ? 'Copied' : 'Copy Code'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => copyText(shareUrl, 'link')}
-                >
-                  {copied === 'link' ? 'Copied Link' : 'Invite Link'}
+                  End Game
                 </button>
               </div>
-            </div>
+            </section>
 
-            <div className="stats-grid">
-              <div className="stat-box">
-                <span className="stat-label">Session State</span>
-                <strong className="stat-value state-pill">{snapshot.state}</strong>
-              </div>
-              <div className="stat-box">
-                <span className="stat-label">Players Joined</span>
-                <strong className="stat-value">{snapshot.playerCount}</strong>
-              </div>
-              <div className="stat-box">
-                <span className="stat-label">Question</span>
-                <strong className="stat-value">
-                  {Math.max(0, snapshot.currentQuestionIndex + 1)} / {snapshot.totalQuestions}
-                </strong>
-              </div>
-              <div className="stat-box">
-                <span className="stat-label">Responses</span>
-                <strong className="stat-value">
-                  {snapshot.answeredCount} / {snapshot.playerCount}
-                </strong>
-              </div>
-            </div>
-          </div>
-
-          {(snapshot.state === 'QUESTION_OPEN' || snapshot.state === 'QUESTION_CLOSED') && (
-            <div className="answered-progress-wrap">
-              <div className="countdown-header">
-                <span className="muted-text">Answer Participation</span>
-                <span className="countdown-value">{answerPct}%</span>
-              </div>
-              <div className="countdown-track">
-                <div className="countdown-bar participation-bar" style={{ width: `${answerPct}%` }} />
-              </div>
-            </div>
-          )}
-
-          {actionError && <p className="error-banner" role="alert">{actionError}</p>}
-
-          <div className="host-controls">
             {snapshot.state === 'WAITING' && (
-              <button
-                type="button"
-                className="btn btn-primary btn-lg"
-                disabled={busy}
-                onClick={() => runHostAction(() => quizApi.startGame(gameId, hostSecret))}
-              >
-                {busy ? 'Starting...' : 'Start Game (Send Q1)'}
-              </button>
+              <section className="card host-waiting-guide">
+                <h3>Pre-Show Checklist</h3>
+                <ol className="checklist-steps">
+                  <li>
+                    Share join code <strong>{snapshot.joinCode}</strong> or click <strong>Invite Link</strong>.
+                  </li>
+                  <li>
+                    Confirm players appear in <strong>Players Joined</strong> ({snapshot.playerCount} ready).
+                  </li>
+                  <li>
+                    Click <strong>Start Game (Send Q1)</strong> to open Question 1 simultaneously across all devices.
+                  </li>
+                </ol>
+              </section>
             )}
 
-            {snapshot.state === 'QUESTION_CLOSED' && (
-              <button
-                type="button"
-                className="btn btn-primary btn-lg"
-                disabled={busy}
-                onClick={() => runHostAction(() => quizApi.nextQuestion(gameId, hostSecret))}
-              >
-                {busy
-                  ? 'Advancing...'
-                  : hasMoreQuestions
-                    ? `Send Next Question (Q${snapshot.currentQuestionIndex + 2})`
-                    : 'Show Final Podium'}
-              </button>
+            {snapshot.currentQuestion && (
+              <QuestionCard
+                question={snapshot.currentQuestion}
+                isOpen={snapshot.state === 'QUESTION_OPEN'}
+                isClosed={snapshot.state === 'QUESTION_CLOSED'}
+                selectedOption={null}
+                correctIndex={snapshot.correctIndex}
+                disabled
+                getRemainingMs={getRemainingMs}
+              />
             )}
-
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={busy}
-              onClick={() => runHostAction(() => quizApi.endGame(gameId, hostSecret))}
-            >
-              End Game
-            </button>
           </div>
-        </section>
 
-        {snapshot.currentQuestion && (
-          <QuestionCard
-            question={snapshot.currentQuestion}
-            isOpen={snapshot.state === 'QUESTION_OPEN'}
-            isClosed={snapshot.state === 'QUESTION_CLOSED'}
-            selectedOption={null}
-            correctIndex={snapshot.correctIndex}
-            disabled
-            getRemainingMs={getRemainingMs}
-          />
-        )}
+          {/* Live Telemetry & Leaderboard Sidebar */}
+          <aside className="host-sidebar-col">
+            <section className="card">
+              <div className="card-header-row">
+                <h3>Round Stepper</h3>
+                <span className="muted-text">{snapshot.totalQuestions} rounds</span>
+              </div>
+              <div className="round-stepper-grid">
+                {Array.from({ length: snapshot.totalQuestions }, (_, idx) => {
+                  const isCurrent = idx === snapshot.currentQuestionIndex;
+                  const isDone = idx < snapshot.currentQuestionIndex || (isCurrent && snapshot.state === 'QUESTION_CLOSED');
+                  const statusClass = isCurrent && snapshot.state === 'QUESTION_OPEN'
+                    ? 'step-live'
+                    : isDone
+                      ? 'step-done'
+                      : 'step-upcoming';
+                  return (
+                    <span key={idx} className={`round-step ${statusClass}`}>
+                      Q{idx + 1}
+                    </span>
+                  );
+                })}
+              </div>
+            </section>
 
-        {(snapshot.state === 'QUESTION_CLOSED' || snapshot.topLeaderboard?.length > 0) && (
-          <Leaderboard entries={snapshot.topLeaderboard} />
-        )}
+            <Leaderboard
+              entries={snapshot.topLeaderboard}
+              title={snapshot.state === 'WAITING' ? 'Standings (Pre-Game)' : 'Live Top 10 Standings'}
+            />
+          </aside>
+        </div>
       </main>
     </>
   );

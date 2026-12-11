@@ -20,7 +20,8 @@ export function CountdownTimer({ deadlineAt, durationMs, getRemainingMs, isOpen 
   }, [isOpen, deadlineAt, getRemainingMs]);
 
   const safeDuration = Math.max(1, durationMs || 10000);
-  const pct = isOpen ? Math.max(0, Math.min(100, (remainingMs / safeDuration) * 100)) : 0;
+  const ratio = isOpen ? Math.max(0, Math.min(1, remainingMs / safeDuration)) : 0;
+  const pct = ratio * 100;
   const secondsText = (remainingMs / 1000).toFixed(1);
   const urgencyClass = !isOpen || remainingMs === 0
     ? 'timer-expired'
@@ -30,14 +31,33 @@ export function CountdownTimer({ deadlineAt, durationMs, getRemainingMs, isOpen 
         ? 'timer-warn'
         : 'timer-ok';
 
+  const radius = 14;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - ratio);
+
   return (
     <div className={`countdown-wrapper ${urgencyClass}`} role="timer" aria-label="Question countdown timer">
       <div className="countdown-header">
         <span className="countdown-label" aria-live="polite">
           {isOpen ? (remainingMs > 0 ? 'Time Remaining' : "Time's Up!") : 'Question Closed'}
         </span>
-        <span className="countdown-value">{isOpen ? `${secondsText}s` : '0.0s'}</span>
+
+        <div className="countdown-clock-group">
+          <svg className="countdown-ring" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <circle className="countdown-ring-bg" cx="18" cy="18" r={radius} />
+            <circle
+              className="countdown-ring-fg"
+              cx="18"
+              cy="18"
+              r={radius}
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+            />
+          </svg>
+          <span className="countdown-value">{isOpen ? `${secondsText}s` : '0.0s'}</span>
+        </div>
       </div>
+
       <div className="countdown-track">
         <div className="countdown-bar" style={{ width: `${pct}%` }} />
       </div>

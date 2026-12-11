@@ -83,5 +83,9 @@ export const quizApi = {
       method: 'POST',
       body: JSON.stringify({ gameId, reconnectToken })
     });
+  },
+
+  getHistory() {
+    return request('/api/games/history');
   }
 };

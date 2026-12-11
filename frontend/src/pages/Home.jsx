@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { quizApi } from '../api/client';
 import { Navbar } from '../components/Navbar';
 import { SAMPLE_QUIZ } from '../data/sampleQuiz';
@@ -10,6 +10,8 @@ const EMPTY_QUESTION = () => ({
   correctIndex: 0,
   timeLimitSeconds: 10
 });
+
+const LETTERS = ['A', 'B', 'C', 'D'];
 
 export function Home() {
   const navigate = useNavigate();
@@ -25,10 +27,12 @@ export function Home() {
 
   const [title, setTitle] = useState('9 PM Live Quiz Show');
   const [questions, setQuestions] = useState([EMPTY_QUESTION()]);
+  const [collapsedMap, setCollapsedMap] = useState({});
   const [hostError, setHostError] = useState('');
   const [creating, setCreating] = useState(false);
 
   const [savedSession, setSavedSession] = useState(null);
+  const [recentGames, setRecentGames] = useState([]);
 
   useEffect(() => {
     try {
@@ -42,6 +46,16 @@ export function Home() {
     } catch {
       // ignore corrupted storage
     }
+
+    quizApi.getHistory()
+      .then((items) => {
+        if (Array.isArray(items)) {
+          setRecentGames(items.filter((g) => g.state === 'FINISHED').slice(0, 5));
+        }
+      })
+      .catch(() => {
+        // history is optional if backend is offline on initial render
+      });
   }, []);
 
   const handleJoin = async (e) => {
@@ -97,11 +111,42 @@ export function Home() {
   const handleLoadSample = () => {
     setTitle(SAMPLE_QUIZ.title);
     setQuestions(SAMPLE_QUIZ.questions.map((q) => ({ ...q, options: [...q.options] })));
+    setCollapsedMap({});
     setHostError('');
   };
 
   const updateQuestion = (qIndex, updater) => {
     setQuestions((prev) => prev.map((q, idx) => (idx === qIndex ? updater(q) : q)));
+  };
+
+  const moveQuestion = (idx, delta) => {
+    const target = idx + delta;
+    if (target < 0 || target >= questions.length) return;
+    setQuestions((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(target, 0, item);
+      return copy;
+    });
+  };
+
+  const duplicateQuestion = (idx) => {
+    setQuestions((prev) => {
+      const copy = [...prev];
+      const src = prev[idx];
+      copy.splice(idx + 1, 0, { ...src, options: [...src.options] });
+      return copy;
+    });
+  };
+
+  const toggleCollapseAll = (collapse) => {
+    const next = {};
+    if (collapse) {
+      questions.forEach((_, idx) => {
+        next[idx] = true;
+      });
+    }
+    setCollapsedMap(next);
   };
 
   const handleCreateGame = async (e) => {
@@ -116,10 +161,12 @@ export function Home() {
       const q = questions[i];
       if (!q.text.trim()) {
         setHostError(`Question ${i + 1} needs text.`);
+        setCollapsedMap((prev) => ({ ...prev, [i]: false }));
         return;
       }
       if (q.options.some((o) => !o.trim())) {
         setHostError(`Question ${i + 1} must have all 4 options filled in.`);
+        setCollapsedMap((prev) => ({ ...prev, [i]: false }));
         return;
       }
     }
@@ -141,10 +188,13 @@ export function Home() {
     }
   };
 
+  const totalSeconds = questions.reduce((sum, q) => sum + (Number(q.timeLimitSeconds) || 10), 0);
+  const allCollapsed = questions.length > 0 && questions.every((_, i) => collapsedMap[i]);
+
   return (
     <>
       <Navbar />
-      <main className={`page-container ${tab === 'join' ? 'page-container-narrow' : ''}`}>
+      <main className={`page-container ${tab === 'join' ? 'page-container-narrow' : 'page-container-studio'}`}>
         <section className="hero-header">
           <h1>Live Interactive Quiz</h1>
           <p className="hero-subtitle">
@@ -153,9 +203,15 @@ export function Home() {
           <div className="hero-meta-row" aria-hidden="true">
             <span className="meta-chip">10s Server-Synced Timer</span>
             <span className="meta-chip">Live Top-10 Standings</span>
-            <span className="meta-chip">Zero Double Answers</span>
+            <span className="meta-chip">PostgreSQL Show History</span>
           </div>
         </section>
+
+        {initialCode && (
+          <section className="status-banner banner-ok" role="status">
+            Invited to Room <strong>{initialCode}</strong> — enter your nickname below to join.
+          </section>
+        )}
 
         {savedSession && (
           <section className="card resume-banner">
@@ -236,10 +292,26 @@ export function Home() {
         ) : (
           <section className="card">
             <div className="card-header-row">
-              <h2>Host Studio</h2>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={handleLoadSample}>
-                Load sample quiz (8 questions)
-              </button>
+              <div>
+                <h2>Host Studio</h2>
+                <p className="muted-text">
+                  {questions.length} {questions.length === 1 ? 'question' : 'questions'} · ~{totalSeconds}s active play time
+                </p>
+              </div>
+              <div className="row-actions">
+                {questions.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => toggleCollapseAll(!allCollapsed)}
+                  >
+                    {allCollapsed ? 'Expand All' : 'Collapse All'}
+                  </button>
+                )}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleLoadSample}>
+                  Load sample quiz (8 questions)
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleCreateGame} className="stack-form">
@@ -255,84 +327,140 @@ export function Home() {
               </label>
 
               <div className="questions-builder">
-                {questions.map((q, qIdx) => (
-                  <div key={qIdx} className="question-editor">
-                    <div className="card-header-row">
-                      <span className="q-index-badge">Question {qIdx + 1}</span>
-                      {questions.length > 1 && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => setQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
-                        >
-                          Remove
-                        </button>
+                {questions.map((q, qIdx) => {
+                  const isCollapsed = Boolean(collapsedMap[qIdx]);
+                  return (
+                    <div key={qIdx} className="question-editor">
+                      <div className="question-editor-header">
+                        <div className="question-editor-title-wrap">
+                          <span className="q-index-badge">Q{qIdx + 1}</span>
+                          <span className="question-editor-preview">
+                            {q.text.trim() ? q.text : 'Untitled question'}
+                          </span>
+                        </div>
+
+                        <div className="row-actions">
+                          <span className="meta-chip">{q.timeLimitSeconds}s · Ans {LETTERS[q.correctIndex]}</span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Move question ${qIdx + 1} up`}
+                            disabled={qIdx === 0}
+                            onClick={() => moveQuestion(qIdx, -1)}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Move question ${qIdx + 1} down`}
+                            disabled={qIdx === questions.length - 1}
+                            onClick={() => moveQuestion(qIdx, 1)}
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => duplicateQuestion(qIdx)}
+                          >
+                            Duplicate
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setCollapsedMap((prev) => ({ ...prev, [qIdx]: !isCollapsed }))}
+                          >
+                            {isCollapsed ? 'Edit' : 'Collapse'}
+                          </button>
+                          {questions.length > 1 && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => setQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {!isCollapsed && (
+                        <>
+                          <label className="field">
+                            <span>Prompt</span>
+                            <input
+                              type="text"
+                              value={q.text}
+                              onChange={(e) => updateQuestion(qIdx, (curr) => ({ ...curr, text: e.target.value }))}
+                              placeholder="Ask something clear and concise..."
+                              maxLength={300}
+                            />
+                          </label>
+
+                          <div className="options-editor-grid">
+                            {q.options.map((opt, optIdx) => (
+                              <div
+                                key={optIdx}
+                                className={`option-editor-item ${q.correctIndex === optIdx ? 'option-editor-correct' : ''}`}
+                              >
+                                <label className="radio-label">
+                                  <input
+                                    type="radio"
+                                    name={`correct-${qIdx}`}
+                                    checked={q.correctIndex === optIdx}
+                                    onChange={() => updateQuestion(qIdx, (curr) => ({ ...curr, correctIndex: optIdx }))}
+                                  />
+                                  <span>
+                                    {q.correctIndex === optIdx
+                                      ? `Option ${LETTERS[optIdx]} (Correct)`
+                                      : `Option ${LETTERS[optIdx]}`}
+                                  </span>
+                                </label>
+                                <input
+                                  type="text"
+                                  value={opt}
+                                  onChange={(e) => updateQuestion(qIdx, (curr) => {
+                                    const nextOpts = [...curr.options];
+                                    nextOpts[optIdx] = e.target.value;
+                                    return { ...curr, options: nextOpts };
+                                  })}
+                                  placeholder={`Option ${LETTERS[optIdx]}`}
+                                  maxLength={120}
+                                />
+                              </div>
+                            ))}
+                          </div>
+
+                          <label className="field field-inline">
+                            <span>Time Limit (sec)</span>
+                            <input
+                              type="number"
+                              min={3}
+                              max={120}
+                              value={q.timeLimitSeconds}
+                              onChange={(e) => updateQuestion(qIdx, (curr) => ({
+                                ...curr,
+                                timeLimitSeconds: Number(e.target.value) || 10
+                              }))}
+                            />
+                          </label>
+                        </>
                       )}
                     </div>
-
-                    <label className="field">
-                      <span>Prompt</span>
-                      <input
-                        type="text"
-                        value={q.text}
-                        onChange={(e) => updateQuestion(qIdx, (curr) => ({ ...curr, text: e.target.value }))}
-                        placeholder="Ask something clear and concise..."
-                        maxLength={300}
-                      />
-                    </label>
-
-                    <div className="options-editor-grid">
-                      {q.options.map((opt, optIdx) => (
-                        <div
-                          key={optIdx}
-                          className={`option-editor-item ${q.correctIndex === optIdx ? 'option-editor-correct' : ''}`}
-                        >
-                          <label className="radio-label">
-                            <input
-                              type="radio"
-                              name={`correct-${qIdx}`}
-                              checked={q.correctIndex === optIdx}
-                              onChange={() => updateQuestion(qIdx, (curr) => ({ ...curr, correctIndex: optIdx }))}
-                            />
-                            <span>{q.correctIndex === optIdx ? 'Correct Answer' : `Option ${['A', 'B', 'C', 'D'][optIdx]}`}</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={opt}
-                            onChange={(e) => updateQuestion(qIdx, (curr) => {
-                              const nextOpts = [...curr.options];
-                              nextOpts[optIdx] = e.target.value;
-                              return { ...curr, options: nextOpts };
-                            })}
-                            placeholder={`Option ${['A', 'B', 'C', 'D'][optIdx]}`}
-                            maxLength={120}
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    <label className="field field-inline">
-                      <span>Time Limit (sec)</span>
-                      <input
-                        type="number"
-                        min={3}
-                        max={120}
-                        value={q.timeLimitSeconds}
-                        onChange={(e) => updateQuestion(qIdx, (curr) => ({
-                          ...curr,
-                          timeLimitSeconds: Number(e.target.value) || 10
-                        }))}
-                      />
-                    </label>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="row-actions">
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => setQuestions((prev) => [...prev, EMPTY_QUESTION()])}
+                  onClick={() => {
+                    const nextIdx = questions.length;
+                    setQuestions((prev) => [...prev, EMPTY_QUESTION()]);
+                    setCollapsedMap((prev) => ({ ...prev, [nextIdx]: false }));
+                  }}
                 >
                   + Add Question
                 </button>
@@ -344,6 +472,34 @@ export function Home() {
                 {creating ? 'Creating Show...' : `Create Live Game (${questions.length} Qs)`}
               </button>
             </form>
+          </section>
+        )}
+
+        {recentGames.length > 0 && (
+          <section className="card">
+            <div className="card-header-row">
+              <h3>Recent Shows</h3>
+              <span className="muted-text">Saved in PostgreSQL</span>
+            </div>
+            <div className="history-list">
+              {recentGames.map((g) => {
+                const winner = g.topLeaderboard?.[0];
+                return (
+                  <div key={g.gameId} className="history-row">
+                    <div className="history-info">
+                      <strong>{g.title}</strong>
+                      <span className="muted-text">
+                        Code {g.joinCode} · {g.totalQuestions} Qs
+                        {winner ? ` · Winner: ${winner.nickname} (${winner.score.toLocaleString()} pts)` : ''}
+                      </span>
+                    </div>
+                    <Link to={`/results/${g.gameId}`} className="btn btn-secondary btn-sm">
+                      View Podium
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
           </section>
         )}
       </main>

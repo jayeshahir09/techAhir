@@ -63,7 +63,7 @@ h1, h2, h3 {
 }
 
 .app-navbar-inner {
-  max-width: 860px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 12px 16px;
   display: flex;
@@ -142,6 +142,24 @@ h1, h2, h3 {
 
 .page-container-narrow {
   max-width: 640px;
+}
+
+.page-container-studio {
+  max-width: 840px;
+}
+
+.page-container-wide {
+  max-width: 1120px;
+}
+
+.hide-mobile {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .hide-mobile {
+    display: inline-flex;
+  }
 }
 
 .hero-header {
@@ -564,6 +582,163 @@ a:focus-visible {
 
 .option-editor-correct .radio-label {
   color: #6ee7b7;
+}
+
+/* Host Control Room Widescreen Workspace */
+.host-workspace-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .host-workspace-grid {
+    grid-template-columns: 1.45fr 1fr;
+  }
+}
+
+.host-stage-col,
+.host-sidebar-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.question-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.question-editor-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.question-editor-preview {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.host-waiting-guide h3 {
+  margin-bottom: 10px;
+}
+
+.checklist-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.round-stepper-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.round-step {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+
+.step-upcoming {
+  background: var(--bg-subtle);
+  color: var(--muted);
+}
+
+.step-live {
+  background: var(--primary);
+  border-color: #818cf8;
+  color: #fff;
+  box-shadow: 0 0 12px rgba(79, 70, 229, 0.45);
+}
+
+.step-done {
+  background: var(--success-soft);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #6ee7b7;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.history-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.countdown-clock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.countdown-ring {
+  transform: rotate(-90deg);
+}
+
+.countdown-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 3;
+}
+
+.countdown-ring-fg {
+  fill: none;
+  stroke: #6366f1;
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 50ms linear, stroke 0.2s ease;
+}
+
+.timer-warn .countdown-ring-fg {
+  stroke: var(--warn);
+}
+
+.timer-danger .countdown-ring-fg,
+.timer-expired .countdown-ring-fg {
+  stroke: var(--danger);
+}
+
+.next-round-hint {
+  text-align: center;
+  padding: 4px 0;
 }
 
 /* Host Control Room */

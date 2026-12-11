@@ -6,6 +6,8 @@ import { QuestionCard } from '../components/QuestionCard';
 import { useGameState } from '../hooks/useGameState';
 import { Results } from './Results';
 
+const LETTERS = ['A', 'B', 'C', 'D'];
+
 export function PlayerGame() {
   const { gameId } = useParams();
   const navigate = useNavigate();
@@ -146,6 +148,10 @@ export function PlayerGame() {
   const lockedSelection = snapshot.myAnswer?.selectedOption ?? localSelection;
   const isLocked = Boolean(snapshot.alreadyAnswered || localSelection !== null);
   const disableOptions = !isOpen || isLocked;
+  const lockedLabel = lockedSelection != null && snapshot.currentQuestion?.options?.[lockedSelection]
+    ? `${LETTERS[lockedSelection]}: ${snapshot.currentQuestion.options[lockedSelection]}`
+    : null;
+  const hasMoreQuestions = snapshot.currentQuestionIndex + 1 < snapshot.totalQuestions;
 
   const roundResult = personalResult || (isClosed && snapshot.myAnswer ? {
     correct: snapshot.myAnswer.correct,
@@ -213,7 +219,7 @@ export function PlayerGame() {
                 aria-live="polite"
               >
                 {ackInfo.status === 'ACCEPTED'
-                  ? 'Answer locked in — waiting for round timer to finish.'
+                  ? `Answer locked in${lockedLabel ? ` (${lockedLabel})` : ''} — waiting for round timer to finish.`
                   : `${ackInfo.status}: ${ackInfo.message}`}
               </div>
             )}
@@ -267,6 +273,14 @@ export function PlayerGame() {
               getRemainingMs={getRemainingMs}
               onSelectOption={handleSelectOption}
             />
+
+            {isClosed && (
+              <p className="next-round-hint muted-text">
+                {hasMoreQuestions
+                  ? 'Waiting for host to launch the next question...'
+                  : 'Waiting for host to reveal the final podium...'}
+              </p>
+            )}
           </>
         )}
 
