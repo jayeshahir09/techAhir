@@ -2,6 +2,7 @@ package com.quiz.controller;
 
 import com.quiz.dto.CreateGameRequest;
 import com.quiz.dto.CreateGameResponse;
+import com.quiz.dto.GameHistoryItemDto;
 import com.quiz.dto.GameStateSnapshot;
 import com.quiz.service.GameService;
 import com.quiz.service.PlayerSessionService;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/games")
@@ -65,5 +68,10 @@ public class HostController {
             @RequestParam(value = "playerId", required = false) String playerId
     ) {
         return sessionService.getGameState(gameId, playerId);
+    }
+
+    @GetMapping("/history")
+    public List<GameHistoryItemDto> getGameHistory() {
+        return sessionService.getRecentGames();
     }
 }

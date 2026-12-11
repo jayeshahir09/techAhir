@@ -1,6 +1,7 @@
 package com.quiz.service;
 
 import com.quiz.config.QuizProperties;
+import com.quiz.dto.GameHistoryItemDto;
 import com.quiz.dto.GameStateSnapshot;
 import com.quiz.dto.JoinGameRequest;
 import com.quiz.dto.JoinGameResponse;
@@ -20,6 +21,7 @@ import com.quiz.model.GameState;
 import com.quiz.model.Player;
 import com.quiz.model.Question;
 import com.quiz.repository.GameRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -48,6 +50,7 @@ public class PlayerSessionService {
     private final SimpMessagingTemplate messagingTemplate;
     private final QuizProperties properties;
     private final Clock clock;
+    private final QuizPersistencePort persistencePort;
     private final ConcurrentHashMap<String, RateBucket> rateBucketsByPlayer = new ConcurrentHashMap<>();
 
     public PlayerSessionService(
@@ -57,11 +60,24 @@ public class PlayerSessionService {
             QuizProperties properties,
             Clock clock
     ) {
+        this(gameRepository, scoreboardService, messagingTemplate, properties, clock, QuizPersistencePort.NO_OP);
+    }
+
+    @Autowired
+    public PlayerSessionService(
+            GameRepository gameRepository,
+            ScoreboardService scoreboardService,
+            SimpMessagingTemplate messagingTemplate,
+            QuizProperties properties,
+            Clock clock,
+            QuizPersistencePort persistencePort
+    ) {
         this.gameRepository = gameRepository;
         this.scoreboardService = scoreboardService;
         this.messagingTemplate = messagingTemplate;
         this.properties = properties;
         this.clock = clock;
+        this.persistencePort = persistencePort;
     }
 
     public JoinGameResponse joinGame(JoinGameRequest request) {
@@ -81,6 +97,7 @@ public class PlayerSessionService {
         int answeredCount;
         GameState state;
         GameStateSnapshot snapshot;
+        Player joinedPlayer;
 
         game.getAnswerStateLock().readLock().lock();
         try {
@@ -94,20 +111,22 @@ public class PlayerSessionService {
             }
 
             now = clock.millis();
-            Player player = new Player(playerId, game.getId(), nickname, reconnectToken, now);
+            joinedPlayer = new Player(playerId, game.getId(), nickname, reconnectToken, now);
 
-            game.getPlayersById().put(playerId, player);
+            game.getPlayersById().put(playerId, joinedPlayer);
             game.getPlayerIdByReconnectToken().put(reconnectToken, playerId);
             gameRepository.indexReconnectToken(reconnectToken, game.getId());
-            scoreboardService.registerPlayer(game.getId(), player);
+            scoreboardService.registerPlayer(game.getId(), joinedPlayer);
 
             playerCount = game.getPlayersById().size();
             answeredCount = game.getCurrentQuestionAnsweredCount().get();
             state = game.getState();
-            snapshot = buildSnapshot(game, player);
+            snapshot = buildSnapshot(game, joinedPlayer);
         } finally {
             game.getAnswerStateLock().readLock().unlock();
         }
+
+        persistencePort.persistPlayerJoined(game.getId(), joinedPlayer);
 
         if (shouldPublishLobbyPulse(game, playerCount, now)) {
             LobbyUpdateEvent lobbyUpdate = LobbyUpdateEvent.of(
@@ -155,10 +174,14 @@ public class PlayerSessionService {
     }
 
     public GameStateSnapshot getGameState(String gameId, String playerId) {
-        Game game = gameRepository.findById(gameId)
+        return gameRepository.findById(gameId)
+                .map(game -> buildSnapshot(game, playerId == null ? null : game.getPlayersById().get(playerId)))
+                .or(() -> persistencePort.findFinishedSnapshot(gameId, playerId, properties.getLeaderboardTopN(), clock.millis()))
                 .orElseThrow(() -> new GameNotFoundException("Game not found: " + gameId));
-        Player player = playerId == null ? null : game.getPlayersById().get(playerId);
-        return buildSnapshot(game, player);
+    }
+
+    public List<GameHistoryItemDto> getRecentGames() {
+        return persistencePort.findRecentGames(properties.getLeaderboardTopN());
     }
 
     public boolean isValidPlayerToken(String playerId, String reconnectToken) {

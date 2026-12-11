@@ -22,6 +22,7 @@ import com.quiz.model.Player;
 import com.quiz.model.Question;
 import com.quiz.repository.GameRepository;
 import com.quiz.service.ScoreboardService.LeaderboardSnapshot;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -53,6 +54,7 @@ public class GameService {
     private final SimpMessagingTemplate messagingTemplate;
     private final QuizProperties properties;
     private final Clock clock;
+    private final QuizPersistencePort persistencePort;
 
     public GameService(
             GameRepository gameRepository,
@@ -64,6 +66,31 @@ public class GameService {
             QuizProperties properties,
             Clock clock
     ) {
+        this(
+                gameRepository,
+                scoringService,
+                scoreboardService,
+                timerService,
+                sessionService,
+                messagingTemplate,
+                properties,
+                clock,
+                QuizPersistencePort.NO_OP
+        );
+    }
+
+    @Autowired
+    public GameService(
+            GameRepository gameRepository,
+            ScoringService scoringService,
+            ScoreboardService scoreboardService,
+            QuestionTimerService timerService,
+            PlayerSessionService sessionService,
+            SimpMessagingTemplate messagingTemplate,
+            QuizProperties properties,
+            Clock clock,
+            QuizPersistencePort persistencePort
+    ) {
         this.gameRepository = gameRepository;
         this.scoringService = scoringService;
         this.scoreboardService = scoreboardService;
@@ -72,6 +99,7 @@ public class GameService {
         this.messagingTemplate = messagingTemplate;
         this.properties = properties;
         this.clock = clock;
+        this.persistencePort = persistencePort;
     }
 
     public CreateGameResponse createGame(CreateGameRequest request) {
@@ -98,6 +126,7 @@ public class GameService {
         long now = clock.millis();
         Game game = new Game(gameId, joinCode, request.title().trim(), hostSecret, questions, now);
         gameRepository.save(game);
+        persistencePort.persistGameCreated(game);
 
         return new CreateGameResponse(
                 game.getId(),
@@ -131,6 +160,7 @@ public class GameService {
         }
 
         publishQuestionOpen(game, broadcast);
+        persistencePort.persistGameState(game.getId(), GameState.QUESTION_OPEN);
         return sessionService.buildSnapshot(game, null);
     }
 
@@ -162,6 +192,7 @@ public class GameService {
 
         if (broadcast != null) {
             publishQuestionOpen(game, broadcast);
+            persistencePort.persistGameState(game.getId(), GameState.QUESTION_OPEN);
         } else if (finishedNow) {
             publishGameFinished(game);
             sessionService.cleanupRateLimiters(game.getPlayersById().keySet());
@@ -173,11 +204,15 @@ public class GameService {
         Game game = findGameOrThrow(gameId);
         verifyHostSecret(game, hostSecret);
 
+        Game.ActiveQuestionWindow openWindowBeforeEnd = null;
         synchronized (game.getStateLock()) {
             game.getAnswerStateLock().writeLock().lock();
             try {
                 if (game.getState() == GameState.FINISHED) {
                     throw new IllegalGameStateException("Game is already FINISHED");
+                }
+                if (game.getState() == GameState.QUESTION_OPEN) {
+                    openWindowBeforeEnd = game.getActiveWindow();
                 }
                 timerService.cancelPendingClose(game);
                 game.setState(GameState.FINISHED);
@@ -187,6 +222,9 @@ public class GameService {
             }
         }
 
+        if (openWindowBeforeEnd != null) {
+            persistRoundAnswers(game, openWindowBeforeEnd.question().id());
+        }
         publishGameFinished(game);
         sessionService.cleanupRateLimiters(game.getPlayersById().keySet());
         return sessionService.buildSnapshot(game, null);
@@ -275,6 +313,8 @@ public class GameService {
             );
             messagingTemplate.convertAndSendToUser(player.getId(), "/queue/me", personalEvent);
         }
+
+        persistRoundAnswers(game, question.id());
     }
 
     /**
@@ -497,6 +537,26 @@ public class GameService {
                     PersonalQueueEvent.finalSummary(game.getId(), player.getScore(), rank, lbSnapshot.totalPlayers(), now)
             );
         }
+
+        persistencePort.persistGameFinished(
+                game.getId(),
+                GameState.FINISHED,
+                now,
+                List.copyOf(game.getPlayersById().values()),
+                lbSnapshot.rankByPlayerId()
+        );
+    }
+
+    private void persistRoundAnswers(Game game, String questionId) {
+        List<AnswerRecord> roundAnswers = new ArrayList<>();
+        List<Player> players = List.copyOf(game.getPlayersById().values());
+        for (Player player : players) {
+            AnswerRecord rec = player.getAnswerForQuestion(questionId);
+            if (rec != null) {
+                roundAnswers.add(rec);
+            }
+        }
+        persistencePort.persistRoundClosed(game.getId(), roundAnswers, players);
     }
 
     private void sendAck(
