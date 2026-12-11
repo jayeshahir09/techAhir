@@ -1,8 +1,8 @@
 export function Leaderboard({ entries, currentPlayerId, title = 'Top 10 Leaderboard' }) {
-  const medalForRank = (rank) => {
-    if (rank === 1) return '🥇';
-    if (rank === 2) return '🥈';
-    if (rank === 3) return '🥉';
+  const renderRank = (rank) => {
+    if (rank <= 3) {
+      return <span className={`medal-chip medal-${rank}`}>{rank}</span>;
+    }
     return `#${rank}`;
   };
 
@@ -21,7 +21,7 @@ export function Leaderboard({ entries, currentPlayerId, title = 'Top 10 Leaderbo
         <ol className="leaderboard-list">
           {entries.map((entry) => {
             const isMe = currentPlayerId && entry.playerId === currentPlayerId;
-            const fillPct = entry.score > 0 ? Math.max(8, Math.round((entry.score / maxScore) * 100)) : 0;
+            const fillPct = entry.score > 0 ? Math.max(6, Math.round((entry.score / maxScore) * 100)) : 0;
             return (
               <li
                 key={entry.playerId}
@@ -34,7 +34,7 @@ export function Leaderboard({ entries, currentPlayerId, title = 'Top 10 Leaderbo
                     aria-hidden="true"
                   />
                 )}
-                <span className="lb-rank">{medalForRank(entry.rank)}</span>
+                <span className="lb-rank">{renderRank(entry.rank)}</span>
                 <span className="lb-name">
                   {entry.nickname}
                   {isMe && <span className="you-tag">You</span>}

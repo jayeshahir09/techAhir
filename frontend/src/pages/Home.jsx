@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { quizApi } from '../api/client';
+import { Navbar } from '../components/Navbar';
 import { SAMPLE_QUIZ } from '../data/sampleQuiz';
 
 const EMPTY_QUESTION = () => ({
@@ -141,212 +142,211 @@ export function Home() {
   };
 
   return (
-    <main className="page-container">
-      <header className="hero-header">
-        <span className="hero-badge">
-          <span className="live-dot-inline" aria-hidden="true" />
-          LIVE EVERY NIGHT AT 9 PM
-        </span>
-        <h1>PulseQuiz Live</h1>
-        <p className="hero-subtitle">
-          10 seconds per question. Server-synced clock. Fast answers win.
-        </p>
-        <div className="hero-features" aria-hidden="true">
-          <span className="feature-chip">Server-Synced Timer</span>
-          <span className="feature-chip">Instant Top-10 Board</span>
-          <span className="feature-chip">Drop-Safe Reconnect</span>
-        </div>
-      </header>
-
-      {savedSession && (
-        <section className="card resume-banner">
-          <div>
-            <strong>Resume previous game?</strong>
-            <p className="muted-text">
-              Joined <strong>{savedSession.title}</strong> as <strong>{savedSession.nickname}</strong> ({savedSession.joinCode})
-            </p>
-          </div>
-          <div className="row-actions">
-            <button type="button" className="btn btn-primary" onClick={handleResume}>
-              Rejoin Game
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={handleClearSaved}>
-              Dismiss
-            </button>
+    <>
+      <Navbar />
+      <main className={`page-container ${tab === 'join' ? 'page-container-narrow' : ''}`}>
+        <section className="hero-header">
+          <h1>Live Interactive Quiz</h1>
+          <p className="hero-subtitle">
+            Real-time synced questions, speed-based scoring, and resilient mobile reconnection.
+          </p>
+          <div className="hero-meta-row" aria-hidden="true">
+            <span className="meta-chip">10s Server-Synced Timer</span>
+            <span className="meta-chip">Live Top-10 Standings</span>
+            <span className="meta-chip">Zero Double Answers</span>
           </div>
         </section>
-      )}
 
-      <div className="tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'join'}
-          className={`tab-btn ${tab === 'join' ? 'tab-active' : ''}`}
-          onClick={() => setTab('join')}
-        >
-          Join Quiz
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'host'}
-          className={`tab-btn ${tab === 'host' ? 'tab-active' : ''}`}
-          onClick={() => setTab('host')}
-        >
-          Host a Quiz
-        </button>
-      </div>
-
-      {tab === 'join' ? (
-        <section className="card">
-          <h2>Enter the Show</h2>
-          <form onSubmit={handleJoin} className="stack-form">
-            <label className="field">
-              <span>6-Character Join Code</span>
-              <input
-                type="text"
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-                placeholder="e.g. X7K9P2"
-                maxLength={6}
-                autoComplete="off"
-                className="input-code"
-              />
-            </label>
-
-            <label className="field">
-              <span>Your Nickname</span>
-              <input
-                type="text"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="Unique display name"
-                maxLength={24}
-                autoComplete="off"
-              />
-            </label>
-
-            {joinError && <p className="error-banner" role="alert">{joinError}</p>}
-
-            <button type="submit" className="btn btn-primary btn-lg" disabled={joining}>
-              {joining ? 'Joining...' : 'Join Live Quiz'}
-            </button>
-          </form>
-        </section>
-      ) : (
-        <section className="card">
-          <div className="card-header-row">
-            <h2>Create a Quiz Show</h2>
-            <button type="button" className="btn btn-secondary" onClick={handleLoadSample}>
-              Load sample quiz (8 questions)
-            </button>
-          </div>
-
-          <form onSubmit={handleCreateGame} className="stack-form">
-            <label className="field">
-              <span>Show Title</span>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={100}
-                placeholder="9 PM Live Quiz"
-              />
-            </label>
-
-            <div className="questions-builder">
-              {questions.map((q, qIdx) => (
-                <div key={qIdx} className="question-editor">
-                  <div className="card-header-row">
-                    <strong>Question {qIdx + 1}</strong>
-                    {questions.length > 1 && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-
-                  <label className="field">
-                    <span>Prompt</span>
-                    <input
-                      type="text"
-                      value={q.text}
-                      onChange={(e) => updateQuestion(qIdx, (curr) => ({ ...curr, text: e.target.value }))}
-                      placeholder="Ask something interesting..."
-                      maxLength={300}
-                    />
-                  </label>
-
-                  <div className="options-editor-grid">
-                    {q.options.map((opt, optIdx) => (
-                      <div
-                        key={optIdx}
-                        className={`option-editor-item ${q.correctIndex === optIdx ? 'option-editor-correct' : ''}`}
-                      >
-                        <label className="radio-label">
-                          <input
-                            type="radio"
-                            name={`correct-${qIdx}`}
-                            checked={q.correctIndex === optIdx}
-                            onChange={() => updateQuestion(qIdx, (curr) => ({ ...curr, correctIndex: optIdx }))}
-                          />
-                          <span>Correct</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={opt}
-                          onChange={(e) => updateQuestion(qIdx, (curr) => {
-                            const nextOpts = [...curr.options];
-                            nextOpts[optIdx] = e.target.value;
-                            return { ...curr, options: nextOpts };
-                          })}
-                          placeholder={`Option ${['A', 'B', 'C', 'D'][optIdx]}`}
-                          maxLength={120}
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  <label className="field field-inline">
-                    <span>Time Limit (sec)</span>
-                    <input
-                      type="number"
-                      min={3}
-                      max={120}
-                      value={q.timeLimitSeconds}
-                      onChange={(e) => updateQuestion(qIdx, (curr) => ({
-                        ...curr,
-                        timeLimitSeconds: Number(e.target.value) || 10
-                      }))}
-                    />
-                  </label>
-                </div>
-              ))}
+        {savedSession && (
+          <section className="card resume-banner">
+            <div>
+              <strong>Active session detected</strong>
+              <p className="muted-text">
+                {savedSession.title} • {savedSession.nickname} ({savedSession.joinCode})
+              </p>
             </div>
-
             <div className="row-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setQuestions((prev) => [...prev, EMPTY_QUESTION()])}
-              >
-                + Add Question
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleResume}>
+                Rejoin Game
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleClearSaved}>
+                Dismiss
+              </button>
+            </div>
+          </section>
+        )}
+
+        <div className="tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'join'}
+            className={`tab-btn ${tab === 'join' ? 'tab-active' : ''}`}
+            onClick={() => setTab('join')}
+          >
+            Join Quiz
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'host'}
+            className={`tab-btn ${tab === 'host' ? 'tab-active' : ''}`}
+            onClick={() => setTab('host')}
+          >
+            Host a Quiz
+          </button>
+        </div>
+
+        {tab === 'join' ? (
+          <section className="card">
+            <h2>Join a Live Session</h2>
+            <form onSubmit={handleJoin} className="stack-form">
+              <label className="field">
+                <span>6-Character Join Code</span>
+                <input
+                  type="text"
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                  placeholder="X7K9P2"
+                  maxLength={6}
+                  autoComplete="off"
+                  className="input-code"
+                />
+              </label>
+
+              <label className="field">
+                <span>Your Nickname</span>
+                <input
+                  type="text"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder="Enter a unique display name"
+                  maxLength={24}
+                  autoComplete="off"
+                />
+              </label>
+
+              {joinError && <p className="error-banner" role="alert">{joinError}</p>}
+
+              <button type="submit" className="btn btn-primary btn-lg" disabled={joining}>
+                {joining ? 'Connecting...' : 'Join Live Quiz'}
+              </button>
+            </form>
+          </section>
+        ) : (
+          <section className="card">
+            <div className="card-header-row">
+              <h2>Host Studio</h2>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleLoadSample}>
+                Load sample quiz (8 questions)
               </button>
             </div>
 
-            {hostError && <p className="error-banner" role="alert">{hostError}</p>}
+            <form onSubmit={handleCreateGame} className="stack-form">
+              <label className="field">
+                <span>Show Title</span>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  maxLength={100}
+                  placeholder="9 PM Live Quiz"
+                />
+              </label>
 
-            <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
-              {creating ? 'Creating Show...' : `Create Live Game (${questions.length} Qs)`}
-            </button>
-          </form>
-        </section>
-      )}
-    </main>
+              <div className="questions-builder">
+                {questions.map((q, qIdx) => (
+                  <div key={qIdx} className="question-editor">
+                    <div className="card-header-row">
+                      <span className="q-index-badge">Question {qIdx + 1}</span>
+                      {questions.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <label className="field">
+                      <span>Prompt</span>
+                      <input
+                        type="text"
+                        value={q.text}
+                        onChange={(e) => updateQuestion(qIdx, (curr) => ({ ...curr, text: e.target.value }))}
+                        placeholder="Ask something clear and concise..."
+                        maxLength={300}
+                      />
+                    </label>
+
+                    <div className="options-editor-grid">
+                      {q.options.map((opt, optIdx) => (
+                        <div
+                          key={optIdx}
+                          className={`option-editor-item ${q.correctIndex === optIdx ? 'option-editor-correct' : ''}`}
+                        >
+                          <label className="radio-label">
+                            <input
+                              type="radio"
+                              name={`correct-${qIdx}`}
+                              checked={q.correctIndex === optIdx}
+                              onChange={() => updateQuestion(qIdx, (curr) => ({ ...curr, correctIndex: optIdx }))}
+                            />
+                            <span>{q.correctIndex === optIdx ? 'Correct Answer' : `Option ${['A', 'B', 'C', 'D'][optIdx]}`}</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={opt}
+                            onChange={(e) => updateQuestion(qIdx, (curr) => {
+                              const nextOpts = [...curr.options];
+                              nextOpts[optIdx] = e.target.value;
+                              return { ...curr, options: nextOpts };
+                            })}
+                            placeholder={`Option ${['A', 'B', 'C', 'D'][optIdx]}`}
+                            maxLength={120}
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <label className="field field-inline">
+                      <span>Time Limit (sec)</span>
+                      <input
+                        type="number"
+                        min={3}
+                        max={120}
+                        value={q.timeLimitSeconds}
+                        onChange={(e) => updateQuestion(qIdx, (curr) => ({
+                          ...curr,
+                          timeLimitSeconds: Number(e.target.value) || 10
+                        }))}
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setQuestions((prev) => [...prev, EMPTY_QUESTION()])}
+                >
+                  + Add Question
+                </button>
+              </div>
+
+              {hostError && <p className="error-banner" role="alert">{hostError}</p>}
+
+              <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
+                {creating ? 'Creating Show...' : `Create Live Game (${questions.length} Qs)`}
+              </button>
+            </form>
+          </section>
+        )}
+      </main>
+    </>
   );
 }

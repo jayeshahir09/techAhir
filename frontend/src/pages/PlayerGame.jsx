@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { ConnectionBadge } from '../components/ConnectionBadge';
 import { Leaderboard } from '../components/Leaderboard';
+import { Navbar } from '../components/Navbar';
 import { QuestionCard } from '../components/QuestionCard';
 import { useGameState } from '../hooks/useGameState';
 import { Results } from './Results';
@@ -39,7 +39,6 @@ export function PlayerGame() {
   const isOpen = snapshot?.state === 'QUESTION_OPEN';
   const isClosed = snapshot?.state === 'QUESTION_CLOSED';
 
-  // Redirect cleanly to join page if reconnect token is invalid/expired or game vanished (e.g. server restart)
   useEffect(() => {
     if (errorCode === 'INVALID_RECONNECT_TOKEN' || errorCode === 'GAME_NOT_FOUND') {
       localStorage.removeItem(`quiz_player_${gameId}`);
@@ -115,23 +114,33 @@ export function PlayerGame() {
   }
 
   if (loading) {
-    return <main className="page-container"><div className="card">Reconnecting to live show...</div></main>;
+    return (
+      <>
+        <Navbar connectionStatus={connectionStatus} />
+        <main className="page-container page-container-narrow">
+          <div className="card">Connecting to live session...</div>
+        </main>
+      </>
+    );
   }
 
   if (error || !snapshot) {
     return (
-      <main className="page-container">
-        <section className="card">
-          <h2>Could not join show</h2>
-          <p className="error-banner" role="alert">{error || 'Unable to load game state'}</p>
-          <Link to="/" className="btn btn-primary">Back to Join Screen</Link>
-        </section>
-      </main>
+      <>
+        <Navbar connectionStatus={connectionStatus} />
+        <main className="page-container page-container-narrow">
+          <section className="card">
+            <h2>Could not join show</h2>
+            <p className="error-banner" role="alert">{error || 'Unable to load game state'}</p>
+            <Link to="/" className="btn btn-primary">Back to Join Screen</Link>
+          </section>
+        </main>
+      </>
     );
   }
 
   if (snapshot.state === 'FINISHED') {
-    return <Results snapshot={snapshot} currentPlayerId={session.playerId} />;
+    return <Results snapshot={snapshot} currentPlayerId={session.playerId} connectionStatus={connectionStatus} />;
   }
 
   const lockedSelection = snapshot.myAnswer?.selectedOption ?? localSelection;
@@ -147,118 +156,127 @@ export function PlayerGame() {
   } : null);
 
   return (
-    <main className="page-container">
-      <header className="top-bar">
-        <div>
-          <span className="pill">{snapshot.joinCode}</span>
-          <h1 className="page-title">{snapshot.title}</h1>
-        </div>
-        <ConnectionBadge status={connectionStatus} />
-      </header>
-
-      <section className="player-status-strip">
-        <div>
-          <span className="muted-text">Player</span>
-          <strong>{snapshot.nickname || session.nickname}</strong>
-        </div>
-        <div>
-          <span className="muted-text">Score</span>
-          <strong>{(snapshot.myScore ?? 0).toLocaleString()} pts</strong>
-        </div>
-        <div>
-          <span className="muted-text">Rank</span>
-          <strong>{snapshot.myRank ? `#${snapshot.myRank} / ${snapshot.playerCount}` : `${snapshot.playerCount} in room`}</strong>
-        </div>
-      </section>
-
-      {snapshot.state === 'WAITING' && (
-        <section className="card lobby-waiting-card">
-          <div className="pulse-ring" aria-hidden="true" />
-          <h2>You&apos;re in! Waiting for host to start</h2>
-          <div className="lobby-count-hero">
-            {snapshot.playerCount} {snapshot.playerCount === 1 ? 'player' : 'players'} ready
+    <>
+      <Navbar connectionStatus={connectionStatus} />
+      <main className="page-container page-container-narrow">
+        <div className="top-bar">
+          <div>
+            <span className="page-eyebrow">ROOM {snapshot.joinCode}</span>
+            <h1 className="page-title">{snapshot.title}</h1>
           </div>
-          <p className="muted-text">
-            Questions open simultaneously on all devices for 10 seconds. Keep your eyes ready!
-          </p>
-          <span className="scoring-tip">
-            Scoring: 500 base + up to 500 speed bonus per correct answer
-          </span>
+        </div>
+
+        <section className="player-status-strip">
+          <div>
+            <span className="stat-label">Player</span>
+            <strong>{snapshot.nickname || session.nickname}</strong>
+          </div>
+          <div>
+            <span className="stat-label">Score</span>
+            <strong>{(snapshot.myScore ?? 0).toLocaleString()} pts</strong>
+          </div>
+          <div>
+            <span className="stat-label">Rank</span>
+            <strong>{snapshot.myRank ? `#${snapshot.myRank} / ${snapshot.playerCount}` : `${snapshot.playerCount} online`}</strong>
+          </div>
         </section>
-      )}
 
-      {(isOpen || isClosed) && snapshot.currentQuestion && (
-        <>
-          {isOpen && ackInfo && (
-            <div
-              className={`status-banner ${ackInfo.status === 'ACCEPTED' ? 'banner-ok' : 'banner-warn'}`}
-              role="status"
-              aria-live="polite"
-            >
-              {ackInfo.status === 'ACCEPTED'
-                ? 'Answer locked in! Waiting for question timer to finish...'
-                : `${ackInfo.status}: ${ackInfo.message}`}
+        {snapshot.state === 'WAITING' && (
+          <section className="card lobby-waiting-card">
+            <div className="pulse-ring" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                <line x1="12" y1="20" x2="12.01" y2="20" />
+              </svg>
             </div>
-          )}
-
-          {isOpen && !ackInfo && isLocked && (
-            <div className="status-banner banner-ok" role="status" aria-live="polite">
-              Submitting answer...
+            <h2>Waiting for host to start</h2>
+            <div className="lobby-count-hero">
+              {snapshot.playerCount} {snapshot.playerCount === 1 ? 'player' : 'players'} in lobby
             </div>
-          )}
+            <p className="muted-text">
+              Questions appear simultaneously on all devices for 10 seconds.
+            </p>
+            <span className="scoring-tip">
+              Scoring: 500 base + up to 500 speed bonus per correct answer
+            </span>
+          </section>
+        )}
 
-          {isOpen && clockExpired && !isLocked && !ackInfo && (
-            <div className="status-banner banner-warn" role="status" aria-live="polite">
-              Time&apos;s up! Closing round...
-            </div>
-          )}
-
-          {uiNotice && (
-            <div className="error-banner" role="alert">{uiNotice}</div>
-          )}
-
-          {isClosed && roundResult && (
-            <section
-              className={`card result-banner ${roundResult.correct ? 'result-correct' : 'result-wrong'}`}
-              role="status"
-              aria-live="polite"
-            >
-              <div className="result-banner-main">
-                <strong>
-                  {roundResult.correct
-                    ? `Correct! +${roundResult.pointsAwarded} pts`
-                    : lockedSelection != null
-                      ? 'Incorrect (+0 pts)'
-                      : "Time's up — no answer (+0 pts)"}
-                </strong>
-                <span>
-                  Rank #{roundResult.rank || snapshot.myRank || '-'} of {roundResult.totalPlayers || snapshot.playerCount}
-                  {' • '}
-                  {(roundResult.totalScore ?? snapshot.myScore ?? 0).toLocaleString()} pts total
-                </span>
+        {(isOpen || isClosed) && snapshot.currentQuestion && (
+          <>
+            {isOpen && ackInfo && (
+              <div
+                className={`status-banner ${ackInfo.status === 'ACCEPTED' ? 'banner-ok' : 'banner-warn'}`}
+                role="status"
+                aria-live="polite"
+              >
+                {ackInfo.status === 'ACCEPTED'
+                  ? 'Answer locked in — waiting for round timer to finish.'
+                  : `${ackInfo.status}: ${ackInfo.message}`}
               </div>
-            </section>
-          )}
+            )}
 
-          <QuestionCard
-            question={snapshot.currentQuestion}
-            isOpen={isOpen}
-            isClosed={isClosed}
-            selectedOption={lockedSelection}
-            correctIndex={snapshot.correctIndex}
-            disabled={disableOptions}
-            getRemainingMs={getRemainingMs}
-            onSelectOption={handleSelectOption}
+            {isOpen && !ackInfo && isLocked && (
+              <div className="status-banner banner-ok" role="status" aria-live="polite">
+                Submitting answer...
+              </div>
+            )}
+
+            {isOpen && clockExpired && !isLocked && !ackInfo && (
+              <div className="status-banner banner-warn" role="status" aria-live="polite">
+                Time&apos;s up — closing round...
+              </div>
+            )}
+
+            {uiNotice && (
+              <div className="error-banner" role="alert">{uiNotice}</div>
+            )}
+
+            {isClosed && roundResult && (
+              <section
+                className={`card result-banner ${roundResult.correct ? 'result-correct' : 'result-wrong'}`}
+                role="status"
+                aria-live="polite"
+              >
+                <div className="result-banner-main">
+                  <strong>
+                    {roundResult.correct
+                      ? `Correct! +${roundResult.pointsAwarded} pts`
+                      : lockedSelection != null
+                        ? 'Incorrect (+0 pts)'
+                        : "Time's up — no answer (+0 pts)"}
+                  </strong>
+                  <span className="muted-text">
+                    Rank #{roundResult.rank || snapshot.myRank || '-'} of {roundResult.totalPlayers || snapshot.playerCount}
+                    {' • '}
+                    {(roundResult.totalScore ?? snapshot.myScore ?? 0).toLocaleString()} pts total
+                  </span>
+                </div>
+              </section>
+            )}
+
+            <QuestionCard
+              question={snapshot.currentQuestion}
+              isOpen={isOpen}
+              isClosed={isClosed}
+              selectedOption={lockedSelection}
+              correctIndex={snapshot.correctIndex}
+              disabled={disableOptions}
+              getRemainingMs={getRemainingMs}
+              onSelectOption={handleSelectOption}
+            />
+          </>
+        )}
+
+        {isClosed && (
+          <Leaderboard
+            entries={snapshot.topLeaderboard}
+            currentPlayerId={session.playerId}
           />
-        </>
-      )}
-
-      {isClosed && (
-        <Leaderboard
-          entries={snapshot.topLeaderboard}
-          currentPlayerId={session.playerId}
-        />
-      )}
-    </main>
+        )}
+      </main>
+    </>
   );
 }
