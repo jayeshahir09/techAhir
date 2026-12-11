@@ -1,0 +1,352 @@
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { quizApi } from '../api/client';
+import { SAMPLE_QUIZ } from '../data/sampleQuiz';
+
+const EMPTY_QUESTION = () => ({
+  text: '',
+  options: ['', '', '', ''],
+  correctIndex: 0,
+  timeLimitSeconds: 10
+});
+
+export function Home() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const initialCode = (searchParams.get('code') || '').toUpperCase().slice(0, 6);
+
+  const [tab, setTab] = useState('join');
+  const [joinCode, setJoinCode] = useState(initialCode);
+  const [nickname, setNickname] = useState('');
+  const [joinError, setJoinError] = useState(() => location.state?.error || '');
+  const [joining, setJoining] = useState(false);
+
+  const [title, setTitle] = useState('9 PM Live Quiz Show');
+  const [questions, setQuestions] = useState([EMPTY_QUESTION()]);
+  const [hostError, setHostError] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  const [savedSession, setSavedSession] = useState(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('quiz_active_session');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.gameId && parsed?.reconnectToken) {
+          setSavedSession(parsed);
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+  }, []);
+
+  const handleJoin = async (e) => {
+    e.preventDefault();
+    setJoinError('');
+    const code = joinCode.trim().toUpperCase();
+    const name = nickname.trim();
+
+    if (code.length !== 6) {
+      setJoinError('Please enter a valid 6-character join code.');
+      return;
+    }
+    if (!name) {
+      setJoinError('Please enter a nickname.');
+      return;
+    }
+
+    setJoining(true);
+    try {
+      const res = await quizApi.joinGame(code, name);
+      const session = {
+        gameId: res.gameId,
+        joinCode: res.joinCode,
+        title: res.title,
+        playerId: res.playerId,
+        reconnectToken: res.reconnectToken,
+        nickname: res.nickname
+      };
+      localStorage.setItem(`quiz_player_${res.gameId}`, JSON.stringify(session));
+      localStorage.setItem('quiz_active_session', JSON.stringify(session));
+      navigate(`/play/${res.gameId}`);
+    } catch (err) {
+      setJoinError(err.message || 'Unable to join game.');
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleResume = () => {
+    if (savedSession?.gameId) {
+      navigate(`/play/${savedSession.gameId}`);
+    }
+  };
+
+  const handleClearSaved = () => {
+    if (savedSession?.gameId) {
+      localStorage.removeItem(`quiz_player_${savedSession.gameId}`);
+    }
+    localStorage.removeItem('quiz_active_session');
+    setSavedSession(null);
+  };
+
+  const handleLoadSample = () => {
+    setTitle(SAMPLE_QUIZ.title);
+    setQuestions(SAMPLE_QUIZ.questions.map((q) => ({ ...q, options: [...q.options] })));
+    setHostError('');
+  };
+
+  const updateQuestion = (qIndex, updater) => {
+    setQuestions((prev) => prev.map((q, idx) => (idx === qIndex ? updater(q) : q)));
+  };
+
+  const handleCreateGame = async (e) => {
+    e.preventDefault();
+    setHostError('');
+
+    if (!title.trim()) {
+      setHostError('Game title is required.');
+      return;
+    }
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      if (!q.text.trim()) {
+        setHostError(`Question ${i + 1} needs text.`);
+        return;
+      }
+      if (q.options.some((o) => !o.trim())) {
+        setHostError(`Question ${i + 1} must have all 4 options filled in.`);
+        return;
+      }
+    }
+
+    setCreating(true);
+    try {
+      const res = await quizApi.createGame({ title: title.trim(), questions });
+      localStorage.setItem(`quiz_host_${res.gameId}`, JSON.stringify({
+        gameId: res.gameId,
+        joinCode: res.joinCode,
+        title: res.title,
+        hostSecret: res.hostSecret
+      }));
+      navigate(`/host/${res.gameId}`);
+    } catch (err) {
+      setHostError(err.message || 'Failed to create game.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <main className="page-container">
+      <header className="hero-header">
+        <span className="hero-badge">
+          <span className="live-dot-inline" aria-hidden="true" />
+          LIVE EVERY NIGHT AT 9 PM
+        </span>
+        <h1>PulseQuiz Live</h1>
+        <p className="hero-subtitle">
+          10 seconds per question. Server-synced clock. Fast answers win.
+        </p>
+        <div className="hero-features" aria-hidden="true">
+          <span className="feature-chip">Server-Synced Timer</span>
+          <span className="feature-chip">Instant Top-10 Board</span>
+          <span className="feature-chip">Drop-Safe Reconnect</span>
+        </div>
+      </header>
+
+      {savedSession && (
+        <section className="card resume-banner">
+          <div>
+            <strong>Resume previous game?</strong>
+            <p className="muted-text">
+              Joined <strong>{savedSession.title}</strong> as <strong>{savedSession.nickname}</strong> ({savedSession.joinCode})
+            </p>
+          </div>
+          <div className="row-actions">
+            <button type="button" className="btn btn-primary" onClick={handleResume}>
+              Rejoin Game
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={handleClearSaved}>
+              Dismiss
+            </button>
+          </div>
+        </section>
+      )}
+
+      <div className="tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'join'}
+          className={`tab-btn ${tab === 'join' ? 'tab-active' : ''}`}
+          onClick={() => setTab('join')}
+        >
+          Join Quiz
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'host'}
+          className={`tab-btn ${tab === 'host' ? 'tab-active' : ''}`}
+          onClick={() => setTab('host')}
+        >
+          Host a Quiz
+        </button>
+      </div>
+
+      {tab === 'join' ? (
+        <section className="card">
+          <h2>Enter the Show</h2>
+          <form onSubmit={handleJoin} className="stack-form">
+            <label className="field">
+              <span>6-Character Join Code</span>
+              <input
+                type="text"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                placeholder="e.g. X7K9P2"
+                maxLength={6}
+                autoComplete="off"
+                className="input-code"
+              />
+            </label>
+
+            <label className="field">
+              <span>Your Nickname</span>
+              <input
+                type="text"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder="Unique display name"
+                maxLength={24}
+                autoComplete="off"
+              />
+            </label>
+
+            {joinError && <p className="error-banner" role="alert">{joinError}</p>}
+
+            <button type="submit" className="btn btn-primary btn-lg" disabled={joining}>
+              {joining ? 'Joining...' : 'Join Live Quiz'}
+            </button>
+          </form>
+        </section>
+      ) : (
+        <section className="card">
+          <div className="card-header-row">
+            <h2>Create a Quiz Show</h2>
+            <button type="button" className="btn btn-secondary" onClick={handleLoadSample}>
+              Load sample quiz (8 questions)
+            </button>
+          </div>
+
+          <form onSubmit={handleCreateGame} className="stack-form">
+            <label className="field">
+              <span>Show Title</span>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={100}
+                placeholder="9 PM Live Quiz"
+              />
+            </label>
+
+            <div className="questions-builder">
+              {questions.map((q, qIdx) => (
+                <div key={qIdx} className="question-editor">
+                  <div className="card-header-row">
+                    <strong>Question {qIdx + 1}</strong>
+                    {questions.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+
+                  <label className="field">
+                    <span>Prompt</span>
+                    <input
+                      type="text"
+                      value={q.text}
+                      onChange={(e) => updateQuestion(qIdx, (curr) => ({ ...curr, text: e.target.value }))}
+                      placeholder="Ask something interesting..."
+                      maxLength={300}
+                    />
+                  </label>
+
+                  <div className="options-editor-grid">
+                    {q.options.map((opt, optIdx) => (
+                      <div
+                        key={optIdx}
+                        className={`option-editor-item ${q.correctIndex === optIdx ? 'option-editor-correct' : ''}`}
+                      >
+                        <label className="radio-label">
+                          <input
+                            type="radio"
+                            name={`correct-${qIdx}`}
+                            checked={q.correctIndex === optIdx}
+                            onChange={() => updateQuestion(qIdx, (curr) => ({ ...curr, correctIndex: optIdx }))}
+                          />
+                          <span>Correct</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={opt}
+                          onChange={(e) => updateQuestion(qIdx, (curr) => {
+                            const nextOpts = [...curr.options];
+                            nextOpts[optIdx] = e.target.value;
+                            return { ...curr, options: nextOpts };
+                          })}
+                          placeholder={`Option ${['A', 'B', 'C', 'D'][optIdx]}`}
+                          maxLength={120}
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <label className="field field-inline">
+                    <span>Time Limit (sec)</span>
+                    <input
+                      type="number"
+                      min={3}
+                      max={120}
+                      value={q.timeLimitSeconds}
+                      onChange={(e) => updateQuestion(qIdx, (curr) => ({
+                        ...curr,
+                        timeLimitSeconds: Number(e.target.value) || 10
+                      }))}
+                    />
+                  </label>
+                </div>
+              ))}
+            </div>
+
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setQuestions((prev) => [...prev, EMPTY_QUESTION()])}
+              >
+                + Add Question
+              </button>
+            </div>
+
+            {hostError && <p className="error-banner" role="alert">{hostError}</p>}
+
+            <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
+              {creating ? 'Creating Show...' : `Create Live Game (${questions.length} Qs)`}
+            </button>
+          </form>
+        </section>
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,5 @@
+{
+  "java.test.config": {
+    "envFile": "${workspaceFolder}/.env"
+  }
+}

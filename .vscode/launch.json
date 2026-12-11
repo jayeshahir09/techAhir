@@ -1,0 +1,46 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "QuizApplication",
+      "request": "launch",
+      "mainClass": "com.quiz.QuizApplication",
+      "projectName": "com.quiz-live-quiz-backend",
+      "envFile": "${workspaceFolder}/.env"
+    },
+    {
+      "type": "java",
+      "name": "Backend (QuizApplication)",
+      "request": "launch",
+      "mainClass": "com.quiz.QuizApplication",
+      "projectName": "live-quiz-backend",
+      "envFile": "${workspaceFolder}/.env"
+    },
+    {
+      "type": "node-terminal",
+      "name": "Frontend (Vite Dev)",
+      "request": "launch",
+      "command": "npm run dev",
+      "cwd": "${workspaceFolder}/frontend",
+      "envFile": "${workspaceFolder}/.env"
+    },
+    {
+      "type": "node-terminal",
+      "name": "Load Test (2000 Bots)",
+      "request": "launch",
+      "command": "node loadtest.js",
+      "cwd": "${workspaceFolder}/loadtest",
+      "envFile": "${workspaceFolder}/.env"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full Stack (Backend + Frontend)",
+      "configurations": [
+        "QuizApplication",
+        "Frontend (Vite Dev)"
+      ]
+    }
+  ]
+}

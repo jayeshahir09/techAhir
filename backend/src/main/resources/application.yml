@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: live-quiz-backend
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+
+server:
+  port: ${PORT:${SERVER_PORT:8080}}
+  tomcat:
+    max-connections: ${TOMCAT_MAX_CONNECTIONS:20000}
+    accept-count: ${TOMCAT_ACCEPT_COUNT:1000}
+    threads:
+      max: ${TOMCAT_MAX_THREADS:200}
+
+quiz:
+  question-duration-ms: ${QUIZ_QUESTION_DURATION_MS:10000}
+  answer-grace-ms: ${QUIZ_ANSWER_GRACE_MS:300}
+  rate-limit-per-second: ${QUIZ_RATE_LIMIT_PER_SECOND:5}
+  leaderboard-top-n: ${QUIZ_LEADERBOARD_TOP_N:10}
+  scheduler-pool-size: ${QUIZ_SCHEDULER_POOL_SIZE:4}
+  cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  websocket:
+    message-size-limit-bytes: ${WS_MESSAGE_SIZE_LIMIT_BYTES:16384}
+    send-buffer-size-limit-bytes: ${WS_SEND_BUFFER_SIZE_LIMIT_BYTES:1048576}
+    send-time-limit-ms: ${WS_SEND_TIME_LIMIT_MS:15000}
