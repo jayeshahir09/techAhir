@@ -6,7 +6,11 @@ A full-stack, server-authoritative live trivia platform built with **Java 17 + S
 
 ## Screenshots
 
-| Host Console (Lobby) | Player View (360px Mobile) |
+| Join Screen | Host Studio (Presets & JSON Import/Export) |
+| :---: | :---: |
+| ![Home Join](docs/screenshots/home-hero.png) | ![Host Studio](docs/screenshots/host-studio.png) |
+
+| Host Control Room (2-Column Console) | Player View (360px Mobile) |
 | :---: | :---: |
 | ![Host Lobby](docs/screenshots/host-lobby.png) | ![Player Question Mobile](docs/screenshots/player-question-mobile.png) |
 
@@ -14,7 +18,7 @@ A full-stack, server-authoritative live trivia platform built with **Java 17 + S
 | :---: | :---: |
 | ![Answer Locked](docs/screenshots/answer-locked.png) | ![Offline Badge](docs/screenshots/reconnecting-badge.png) |
 
-| Player Round Result & Leaderboard | Final Winners Podium |
+| Round Result, Vote Breakdown & Leaderboard | Final Winners Podium |
 | :---: | :---: |
 | ![Player Leaderboard](docs/screenshots/player-leaderboard.png) | ![Results Podium](docs/screenshots/results-podium.png) |
 
@@ -75,12 +79,18 @@ docker compose up --build
 
 ---
 
+### 6. Deploying to Render (Backend) & Vercel (Frontend)
+- **Render (Backend Web Service)**: Set Root Directory to `backend` (uses [backend/Dockerfile](backend/Dockerfile)) and set `DB_URL` (`jdbc:postgresql://<host>:5432/<db>?sslmode=require`), `DB_USERNAME`, `DB_PASSWORD`, `JPA_DDL_AUTO=update`, `DB_POOL_MAX=5`, `CORS_ALLOWED_ORIGINS=https://<your-vercel-app>.vercel.app`, and `QUIZ_*` variables. (`PORT` is automatically read via `${PORT:${SERVER_PORT:8080}}`.)
+- **Vercel (Frontend Vite App)**: Set Root Directory to `frontend` (Build: `npm run build`, Output: `dist`; [frontend/vercel.json](frontend/vercel.json) handles SPA route rewrites) and set `VITE_API_BASE_URL=https://<your-render-service>.onrender.com` and `VITE_WS_URL=wss://<your-render-service>.onrender.com/ws`.
+
+---
+
 ## How to Play (Host + Multiple Players)
 
-1. **Tab 1 (Host)**: Open `http://localhost:5173`, switch to **Host a Quiz**, click **Load sample quiz (8 questions)** (or build custom questions), and click **Create Live Game**. Note the 6-character join code.
-2. **Tabs 2 & 3 (Players)**: Open `http://localhost:5173` in two more tabs (or incognito windows / phones on LAN), enter the 6-character join code and unique nicknames, and join the lobby.
-3. **Play**: Click **Start Game (Send Q1)** on the Host tab. All players receive Q1 simultaneously with a synchronized 10s countdown. After each round closes, everyone sees the correct answer, points earned, personal rank, and Top 10 leaderboard. Advance with **Send Next Question** until the final **Winners Podium** (or click **End Game** to finish early).
-4. **Resilience Check**: Refresh a player tab mid-question or toggle DevTools offline for 5 seconds — the `ConnectionBadge` displays `Offline` / `Reconnecting...` and seamlessly restores the player's score and locked answer when back online.
+1. **Tab 1 (Host)**: Open `http://localhost:5173`, switch to **Host a Quiz**, pick a preset (or click **Load sample quiz (8 questions)**, reorder/duplicate questions, or **Import/Export JSON**), and click **Create Live Game**. Note the 6-character join code or click **Invite Link**.
+2. **Tabs 2 & 3 (Players)**: Open `http://localhost:5173` in two more tabs (or incognito windows / phones on LAN), enter the 6-character join code and unique nicknames, and join the lobby. Watch nicknames appear live in the **Lobby Roster**.
+3. **Play**: Click **Start Game (Send Q1)** (or press `Space`) on the Host tab. All players receive Q1 simultaneously with a synchronized 10s circular + bar countdown. Hosts can let the timer finish or click **Close Question Early** (`All Answered — Close Round Now`). After each round closes, everyone sees option vote breakdown bars, hot-streak badges (`2x Streak`), personal rank, and the Top 10 leaderboard. Advance until the final **Winners Podium** (or view archived shows later via **Recent Shows** -> `/results/:gameId`).
+4. **Resilience Check**: Refresh a player tab mid-question or toggle DevTools offline for 5 seconds — the `ConnectionBadge` displays `Offline` / `Reconnecting...` and seamlessly restores the player's score and locked answer when back online. Optional audio cues can be toggled via **Sound: On/Off**.
 
 ---
 
@@ -120,11 +130,11 @@ flowchart LR
 | Direction | Destination | Payload Summary |
 | --- | --- | --- |
 | Client -> Server | `/app/answer` | `{ gameId, questionId, playerId, reconnectToken?, selectedOption }` |
-| Server -> All | `/topic/game/{id}/lobby` | `LobbyUpdateEvent` (`state`, `playerCount`, `answeredCount`, `serverNow`) |
+| Server -> All | `/topic/game/{id}/lobby` | `LobbyUpdateEvent` (`state`, `playerCount`, `answeredCount`, `recentPlayers`, `serverNow`) |
 | Server -> All | `/topic/game/{id}/question` | `QuestionBroadcastEvent` (`questionId`, `text`, `options`, `deadlineAt`, `serverNow`; **no** `correctIndex`) |
-| Server -> All | `/topic/game/{id}/closed` | `QuestionClosedEvent` (`correctIndex`, `hasNextQuestion`, `answeredCount`, `playerCount`) |
+| Server -> All | `/topic/game/{id}/closed` | `QuestionClosedEvent` (`correctIndex`, `optionCounts[4]`, `hasNextQuestion`, `answeredCount`, `playerCount`) |
 | Server -> All | `/topic/game/{id}/leaderboard` | `LeaderboardBroadcastEvent` (Top 10 `LeaderboardEntryDto` entries) |
-| Server -> Player | `/user/queue/me` | `PersonalQueueEvent` (`ANSWER_ACK`, `PERSONAL_RESULT`, or `PERSONAL_FINAL` with private rank & score) |
+| Server -> Player | `/user/queue/me` | `PersonalQueueEvent` (`ANSWER_ACK`, `PERSONAL_RESULT`, or `PERSONAL_FINAL` with private rank, score & `streak`) |
 
 Error codes returned consistently via `GlobalExceptionHandler`: `GAME_NOT_FOUND` (404), `INVALID_JOIN_CODE` (404), `DUPLICATE_NICKNAME` (409), `ILLEGAL_GAME_STATE` (409), `INVALID_RECONNECT_TOKEN` (401), `FORBIDDEN_HOST_ACTION` (403), `VALIDATION_ERROR` (400), `MALFORMED_JSON` (400), `NOT_FOUND` (404), `INTERNAL_ERROR` (500).
 
